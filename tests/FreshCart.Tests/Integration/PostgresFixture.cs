@@ -92,6 +92,16 @@ public sealed class PostgresFixture : IAsyncLifetime
                 categoryId: category.Id));
         }
 
+        // A dedicated one-unit product for the concurrency test, so that test never has to
+        // touch stock through the admin API and cannot starve the other tests.
+        dbContext.Products.Add(Product.Create(
+            "Integration Race Product",
+            "integration-race-product",
+            "A product that exists with exactly one unit for the race test.",
+            500m,
+            stockQuantity: 1,
+            categoryId: category.Id));
+
         await dbContext.SaveChangesAsync();
         Available = true;
     }

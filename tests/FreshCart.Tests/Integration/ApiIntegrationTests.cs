@@ -118,13 +118,8 @@ public sealed class ApiIntegrationTests(PostgresFixture fixture) : IClassFixture
         Skip.IfNot(fixture.Available, $"Set {PostgresFixture.ConnectionVariable} to run integration tests.");
 
         var client = fixture.Factory.CreateClient();
-        var adminToken = await AdminTokenAsync(client);
-        var product = await LastProductAsync(client);
-
-        // Leave exactly one unit on the shelf.
-        var adjust = await SendAsync(client, HttpMethod.Patch, $"/api/v1/products/{product.Id}/stock", adminToken,
-            new { delta = 1 - product.Stock });
-        Assert.Equal(HttpStatusCode.OK, adjust.StatusCode);
+        var product = await ProductBySlugAsync(client, "integration-race-product");
+        Assert.Equal(1, product.Stock);
 
         var (firstToken, _) = await RegisterAsync(client, "race-a");
         var (secondToken, _) = await RegisterAsync(client, "race-b");
@@ -157,6 +152,24 @@ public sealed class ApiIntegrationTests(PostgresFixture fixture) : IClassFixture
         var attempt = await SendAsync(client, HttpMethod.Patch, $"/api/v1/orders/{orderId}/status", token, new { status = "Paid" });
 
         Assert.Equal(HttpStatusCode.Forbidden, attempt.StatusCode);
+    }
+
+    [SkippableFact]
+    [Trait("Category", "Integration")]
+    public async Task An_admin_can_adjust_stock_and_a_customer_cannot()
+    {
+        Skip.IfNot(fixture.Available, $"Set {PostgresFixture.ConnectionVariable} to run integration tests.");
+
+        var client = fixture.Factory.CreateClient();
+        var adminToken = await AdminTokenAsync(client);
+        var (customerToken, _) = await RegisterAsync(client, "stock");
+        var product = await ProductBySlugAsync(client, "integration-race-product");
+
+        var byCustomer = await SendAsync(client, HttpMethod.Patch, $"/api/v1/products/{product.Id}/stock", customerToken, new { delta = 1 });
+        Assert.Equal(HttpStatusCode.Forbidden, byCustomer.StatusCode);
+
+        var byAdmin = await SendAsync(client, HttpMethod.Patch, $"/api/v1/products/{product.Id}/stock", adminToken, new { delta = 1 });
+        Assert.Equal(HttpStatusCode.OK, byAdmin.StatusCode);
     }
 
     [SkippableFact]
@@ -275,12 +288,13 @@ public sealed class ApiIntegrationTests(PostgresFixture fixture) : IClassFixture
         return new ProductSnapshot(item.GetProperty("id").GetGuid(), item.GetProperty("price").GetDecimal(), item.GetProperty("stockQuantity").GetInt32());
     }
 
-    private static async Task<ProductSnapshot> LastProductAsync(HttpClient client)
+    private static async Task<ProductSnapshot> ProductBySlugAsync(HttpClient client, string slug)
     {
-        var page = await client.GetFromJsonAsync<JsonElement>("/api/v1/products?pageSize=50");
-        var items = page.GetProperty("items");
-        var item = items[items.GetArrayLength() - 1];
-        return new ProductSnapshot(item.GetProperty("id").GetGuid(), item.GetProperty("price").GetDecimal(), item.GetProperty("stockQuantity").GetInt32());
+        var product = await client.GetFromJsonAsync<JsonElement>($"/api/v1/products/slug/{slug}");
+        return new ProductSnapshot(
+            product.GetProperty("id").GetGuid(),
+            product.GetProperty("price").GetDecimal(),
+            product.GetProperty("stockQuantity").GetInt32());
     }
 
     private static async Task<Guid> FirstProductIdAsync(HttpClient client) => (await FirstProductAsync(client)).Id;
