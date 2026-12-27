@@ -25,7 +25,7 @@ breaks if you delete it**.
 4. `docs/architecture.md` §3–§5 and §7 (decisions) — the shape and the reasoning (7 min).
 5. `src/FreshCart.Api/Program.cs` — see the pipeline in code (3 min).
 
-## Five things an interviewer will ask (and the answers, from this repo)
+## Six things an interviewer will ask (and the answers, from this repo)
 
 1. **"Why does a paid order become Refunded instead of Cancelled?"** Because money moved.
    The state machine in `OrderStatusMachine` has no `Paid → Cancelled` edge, so `Order.Cancel`
@@ -41,20 +41,31 @@ breaks if you delete it**.
    once and freezes `OrderItem.UnitPrice`; the API never recomputes a total from a request.
 5. **"What stops a double order?"** A client-generated `Idempotency-Key`, a filtered unique
    index per user, and a replay that returns the original order.
+6. **"What is the most common way role authorization breaks in ASP.NET Core?"** Claim mapping.
+   `JwtSecurityTokenHandler` rewrites `role` to
+   `http://schemas.microsoft.com/ws/2008/06/identity/claims/role` by default, so
+   `RequireRole("Admin")` matches nothing and every admin request gets `403` with a perfectly
+   valid token. This repo sets `MapInboundClaims = false` (architecture D16). The reason it is
+   worth a whole question: the bug is invisible to negative tests. "A customer gets 403" passes
+   for the wrong reason, and only a test that an **admin succeeds** catches it. Two tests pin it
+   here — `AdminAuthorizationTests` and
+   `Every_admin_endpoint_accepts_an_admin_and_rejects_a_customer`.
 
-## State of the build (end of Phase 4)
+## State of the build (end of Phase 5)
 
 ```
-dotnet build FreshCart.sln -c Release   →  Build succeeded. 0 Warning(s), 0 Error(s)
-dotnet test  FreshCart.sln -c Release   →  Passed: 45, Failed: 0, Skipped: 0
+dotnet build FreshCart.sln -c Release                                  →  Build succeeded. 0 Warning(s), 0 Error(s)
+dotnet test  FreshCart.sln -c Release                                  →  Passed: 39, Skipped: 10
+TEST_DATABASE_CONNECTION=... dotnet test FreshCart.sln -c Release      →  Passed: 49, Failed: 0, Skipped: 0
 ```
 
-Both commands run on a clean checkout with the .NET 10 SDK and no database: the suite covers
-the HTTP pipeline (health, correlation id, OpenAPI), the slug generator, the domain rules
-(order state machine, stock, cart), the model configuration on both providers, and the auth
-primitives (JWT claims, refresh-token hashing, password hashing). The auth endpoints were
-exercised end to end against a live PostgreSQL, and the database-backed integration suite
-arrives in Phase 5.
+Both commands run on a clean checkout with the .NET 10 SDK. The unit suite needs no database:
+the HTTP pipeline (health, correlation id, OpenAPI), the slug generator, the domain rules (order
+state machine, stock, cart), the model configuration on both providers, the auth primitives
+(JWT claims, refresh-token hashing, password hashing) and the claim contract the authorization
+policies depend on. The integration suite builds a throwaway PostgreSQL database from the real
+migrations and drives the real pipeline; without `TEST_DATABASE_CONNECTION` it reports as
+skipped, never as passed.
 
 ## The one sentence that explains the project
 

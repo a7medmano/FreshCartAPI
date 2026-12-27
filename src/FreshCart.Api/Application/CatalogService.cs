@@ -97,7 +97,10 @@ public sealed class CatalogService(AppDbContext dbContext)
         }
 
         // Refused, never cascaded: deleting a category must not delete products or order history.
-        if (await dbContext.Products.AnyAsync(product => product.CategoryId == id, ct))
+        // The check ignores the soft-delete filter on purpose: a deactivated product still holds
+        // the foreign key, so counting only active products lets the delete through and the
+        // database answers with a 500 instead of the documented 409.
+        if (await dbContext.Products.IgnoreQueryFilters().AnyAsync(product => product.CategoryId == id, ct))
         {
             return ProblemCodes.CategoryNotEmpty;
         }

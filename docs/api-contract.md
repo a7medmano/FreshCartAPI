@@ -314,7 +314,8 @@ Same body as 6.3. `200` category object · `400` · `403` · `404` `not-found` �
 ### 6.5 `DELETE /api/v1/categories/{id}` 🔒 **Admin**
 
 `204` (no body) · `403` · `404` · `409` `category-not-empty` (the category still has
-products; nothing is deleted).
+products — **including soft-deleted ones**, because their rows still reference it; nothing is
+deleted).
 
 ---
 

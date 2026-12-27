@@ -159,11 +159,12 @@ TEST_DATABASE_CONNECTION="Host=localhost;Port=5432;Database=postgres;Username=po
   dotnet test --filter Category=Integration    # builds a throwaway database from the migrations
 ```
 
-Current state: **45 tests** — 36 unit tests that need nothing, and 9 integration tests that
+Current state: **49 tests** — 39 unit tests that need nothing, and 10 integration tests that
 build a throwaway PostgreSQL database from the real migrations and drive the real HTTP pipeline:
-checkout idempotency, the race for the last unit, authorization on the admin endpoints, the
-sandbox payment lifecycle and stock returning on cancel. Without `TEST_DATABASE_CONNECTION`
-the integration tests report as skipped, never as passed.
+checkout idempotency, the race for the last unit, the sandbox payment lifecycle, stock returning
+on cancel, and an admin matrix that hits **every** admin endpoint twice — once with an admin
+token (must succeed) and once with a customer token (must be `403 forbidden`). Without
+`TEST_DATABASE_CONNECTION` the integration tests report as skipped, never as passed.
 Counts are published per phase in `docs/read-first.md`.
 
 Schema:
