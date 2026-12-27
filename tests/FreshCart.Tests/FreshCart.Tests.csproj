@@ -25,6 +25,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\FreshCart.Api\FreshCart.Api.csproj" />
+    <ProjectReference Include="..\..\src\FreshCart.Domain\FreshCart.Domain.csproj" />
+    <ProjectReference Include="..\..\src\FreshCart.Infrastructure\FreshCart.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

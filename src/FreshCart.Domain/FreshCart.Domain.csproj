@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RootNamespace>FreshCart.Domain</RootNamespace>
+  </PropertyGroup>
+
+  <!-- No package references on purpose: the domain must not know about EF Core, ASP.NET or any
+       other framework. A using from one of those appearing here means the build is wrong. -->
+
+  <ItemGroup>
+    <!-- The persistence layer stamps the audit columns; nothing outside it may. -->
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+      <_Parameter1>FreshCart.Infrastructure</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+</Project>

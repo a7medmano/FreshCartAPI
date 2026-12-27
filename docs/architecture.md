@@ -40,31 +40,45 @@ shortcut — see §7 D1 and D14.
 
 ```
 FreshCartAPI/
-├── docs/                        requirements, architecture, API contract, read-first, security review
-├── src/FreshCart.Api/
-│   ├── Endpoints/               HTTP surface: route groups, request/response binding only
-│   ├── Contracts/               request/response DTOs + validation attributes (the public shape)
-│   ├── Application/             use-case services: orchestration, transactions, authorization intent
-│   ├── Domain/                  entities, enums, invariants, state machine — no EF, no HTTP
-│   ├── Infrastructure/          EF Core DbContext + configurations, JWT, payment sandbox, clock
-│   ├── Common/                  ProblemDetails helpers, pagination, correlation id, result types
-│   ├── Migrations/              EF Core migrations, one folder per provider (§8)
-│   ├── Program.cs               composition root: config, DI, pipeline, endpoint mapping
-│   └── appsettings*.json
+├── docs/                          requirements, architecture, API contract, read-first, security review
+├── src/
+│   ├── FreshCart.Domain/          entities, enums, invariants, state machine — no EF, no HTTP, no packages
+│   ├── FreshCart.Infrastructure/  EF Core context + configurations, seeder, JWT, password hashing
+│   │   ├── Persistence/
+│   │   │   ├── Configurations/    one file per bounded area: columns, indexes, conversions
+│   │   │   ├── AppDbContext.cs    model, audit stamping, provider-neutral rules
+│   │   │   ├── DatabaseProviders.cs  the only place that knows SQL Server vs PostgreSQL
+│   │   │   └── DatabaseSeeder.cs  idempotent demo data
+│   │   └── Security/
+│   ├── FreshCart.Migrations.SqlServer/    migrations for SQL Server (§8)
+│   ├── FreshCart.Migrations.PostgreSql/   migrations for PostgreSQL (§8)
+│   └── FreshCart.Api/             the HTTP host
+│       ├── Endpoints/             route groups, binding only
+│       ├── Contracts/             request/response DTOs + validation attributes
+│       ├── Application/           use-case services (Phase 4)
+│       ├── Common/                ProblemDetails helpers, correlation id, rate limiting, slug
+│       ├── Program.cs             composition root
+│       └── appsettings*.json
 ├── tests/FreshCart.Tests/
-│   ├── Unit/                    domain rules, pipeline smoke tests — no I/O
-│   └── Integration/             WebApplicationFactory + real database (Testcontainers), from Phase 2
+│   ├── Unit/                      domain rules, model configuration, pipeline smoke tests
+│   └── Integration/               WebApplicationFactory + real database (Phase 5)
 ├── .github/workflows/ci.yml
-├── Dockerfile                   multi-stage, non-root, no SDK in the runtime image
-├── docker-compose.yml           api + sqlserver (postgres profile for the demo shape)
+├── Dockerfile                     multi-stage, non-root, no SDK in the runtime image
+├── docker-compose.yml             api + sqlserver (postgres profile for the demo shape)
 ├── .env.example
 ├── .editorconfig
 └── FreshCart.sln
 ```
 
-**Phase 1 ships `FreshCart.Api` + `FreshCart.Tests`.** The folder layout above is the
-target; folders appear as their phase lands (see §11). Splitting a folder into its own
-project later is mechanical because the dependency direction is already one-way.
+**Domain and Infrastructure are separate assemblies, not folders.** That changed in Phase 2
+for a concrete reason: EF Core allows one migration set per `DbContext` per assembly, so two
+database providers need two migration assemblies, and a migration assembly has to reference
+the assembly that holds the context. Keeping the context inside the API project would have
+forced a circular reference. The side effect is a benefit — the compiler now enforces the
+dependency rule below instead of a code review doing it.
+
+**Phase 1 shipped `FreshCart.Api` + `FreshCart.Tests`; Phase 2 added `FreshCart.Domain`,
+`FreshCart.Infrastructure` and the two migration assemblies.**
 
 ## 4. Layers and the dependency rule
 
@@ -138,17 +152,23 @@ terminal.
 Each decision lists what it buys and **what it costs**. A decision without a cost is a
 decision nobody thought about.
 
-### D1 — One deployable, folder-based layers (not four projects)
+### D1 — One deployable, four projects (revised in Phase 2)
 
-**Chosen:** single `FreshCart.Api` project, layered folders (§4).
-**Alternatives:** 4–5 class libraries (Api / Application / Domain / Infrastructure / Tests);
-vertical slice folders; microservices.
-**Buys:** fast build, no project-reference ceremony, one place to read, no circular-project
-puzzles, and the whole thing still fits in one container.
-**Costs:** the compiler cannot stop an illegal reference; `dotnet build` is one unit so a
-change rebuilds everything; a future second host (worker, admin API) has to extract
-projects first. **Mitigation:** one-way `using`s by convention + an architecture test in
-Phase 4; the folders map 1:1 to future projects, so extraction is mechanical.
+**Chosen:** one deployable process, four assemblies: `FreshCart.Domain` (no package
+references at all), `FreshCart.Infrastructure`, `FreshCart.Api`, plus one migration assembly
+per database provider.
+**Alternatives:** a single API project with layered folders (the Phase 1 layout); vertical
+slices; microservices.
+**Buys:** the dependency direction is enforced by the compiler — `FreshCart.Domain` cannot
+reference EF Core or ASP.NET because it has no package references to do it with; a change to
+the domain cannot silently reach into the database layer; and two migration assemblies become
+possible, which is what the dual-provider decision (§8) needs.
+**Costs:** two more `.csproj` files and a project graph to read; a change to the domain
+rebuilds three projects; more ceremony per new folder. **Why the split happened:** EF Core
+keeps one migration set per context per assembly, so PostgreSQL migrations needed their own
+assembly, and that assembly must reference the context — a project cycle if the context lived
+in the API project. **Mitigation for the extra ceremony:** `Application` and `Contracts` stay
+inside the API project until Phase 4 shows whether they need to move.
 **Why not microservices:** with one database and one developer, splitting adds network
 failure modes, distributed transactions across cart→order→payment, and deployment overhead
 with zero benefit at this size. The requirement ceiling forbids it anyway.
@@ -202,8 +222,15 @@ reusing a slug of a deleted product — accepted, documented.
 
 ### D7 — Optimistic concurrency on stock, no locks
 
-**Chosen:** a row version token on `Product` (`rowversion` on SQL Server, `xmin` on
-PostgreSQL) checked on stock updates; the loser gets `409 concurrent-update`.
+**Chosen:** an application-managed `int Version` column marked `IsConcurrencyToken()` on
+`Product` (and `Order`), incremented by the domain methods that change stock or status; the
+loser of a race gets `409 concurrent-update`. **Not** `rowversion` / `xmin`: both are
+provider-specific types, and either one breaks the other provider — the exact failure mode
+the dual-provider rule exists to prevent.
+**Cost:** a manual `UPDATE` issued outside EF will not bump the version, so a concurrent
+write that bypasses the application is invisible to the check. Acceptable here because every
+write goes through the context; a real high-contention system would use the provider's own
+row version and accept provider-specific configuration.
 **Alternatives:** `SELECT ... FOR UPDATE`, a stock reservation table, a queue.
 **Buys:** no deadlocks, no long transactions, correct under concurrent checkouts of the last
 unit, and it works identically on both providers.
@@ -306,10 +333,12 @@ Rules that keep one model working on both:
 | Decimals | `HasPrecision(18, 2)` explicitly on every money column | PostgreSQL `numeric` defaults differ from `decimal(18,2)` |
 | Enums | stored as `string` with `HasConversion<string>()` and a `CHECK`-style max length | readable rows in both engines, no ordinal drift |
 | Search | `EF.Functions.Like` on a lowered column | no provider-specific full-text syntax in the model |
-| Migrations | `Migrations/SqlServer` and `Migrations/PostgreSql`, two design-time factories, `dotnet ef migrations add -- --provider SqlServer` | EF Core keeps one migration set per `DbContext` **per assembly**; two sets in one assembly collide |
+| Migrations | `src/FreshCart.Migrations.SqlServer` and `src/FreshCart.Migrations.PostgreSql`, selected at runtime by `DatabaseProviders.MigrationsAssemblyFor`, generated with `dotnet ef migrations add <Name> --project src/FreshCart.Migrations.<Provider> --startup-project src/FreshCart.Api -- --provider <Provider>` | EF Core keeps one migration set per `DbContext` **per assembly**; two sets in one assembly collide |
 
 **Costs, stated plainly:** two migration sets to keep in sync (every model change is two
-`migrations add` commands — enforced by a CI check that both sets are current); a model
+`migrations add` commands against `src/FreshCart.Migrations.SqlServer` and
+`src/FreshCart.Migrations.PostgreSql`; the second set is not optional, and a model change
+without it breaks the hosted demo); a model
 that must stay inside the intersection of both providers (no `hierarchyid`, no
 `jsonb`-only queries, no `rowversion`-typed business logic); CI needs both providers if we
 want to prove the PostgreSQL path (we run the integration suite on SQL Server and a
@@ -516,7 +545,7 @@ Reads never open an explicit transaction; they project to DTOs with `AsNoTrackin
 | Phase | Content | Done when |
 |-------|---------|-----------|
 | **1 (this commit)** | Docs, contract, solution skeleton, EF Core wired, Docker, CI, README | `dotnet build` and `dotnet test` green |
-| 2 | Domain entities, EF configurations, migrations (both providers), seed, `/health/ready` against the DB | Schema created by migration on a clean database |
+| 2 | Domain entities, EF configurations, migrations (both providers), seed | ✅ Schema created by migration on a clean database |
 | 3 | Auth (register, login, refresh rotation, logout, `me`), JWT wiring, rate limiting | AUTH stories green with tests |
 | 4 | Categories, products, cart, orders, payment sandbox | Every story in the requirements green |
 | 5 | Security review, integration + E2E suites, CI green, Docker verification from a clean machine | DoD items 5–10 |

@@ -117,23 +117,21 @@ Everything is read from configuration: `appsettings.json` → `appsettings.{Envi
 ```
 .
 ├── docs/
-│   ├── requirements.md      scope, user stories, acceptance criteria, DoD
-│   ├── architecture.md      layers, request flow, ERD, decisions and trade-offs
-│   ├── api-contract.md      every endpoint, request, response, error code
-│   └── read-first.md        the ten files that carry the design
-├── src/FreshCart.Api/
-│   ├── Endpoints/           HTTP surface (route groups)
-│   ├── Contracts/           request/response DTOs
-│   ├── Application/         use cases
-│   ├── Domain/              entities and rules
-│   ├── Infrastructure/      EF Core, JWT, sandbox payment gateway
-│   ├── Migrations/          one folder per database provider
-│   └── Program.cs           composition root
-├── tests/FreshCart.Tests/   unit and integration tests
-├── .github/workflows/ci.yml build + test on every push
-├── Dockerfile               multi-stage, non-root runtime image
-├── docker-compose.yml       api + SQL Server (PostgreSQL profile for the demo shape)
-├── .env.example             every setting, no secrets
+│   ├── requirements.md          scope, user stories, acceptance criteria, DoD
+│   ├── architecture.md          layers, request flow, ERD, decisions and trade-offs
+│   ├── api-contract.md          every endpoint, request, response, error code
+│   └── read-first.md            the ten files that carry the design
+├── src/
+│   ├── FreshCart.Domain/        entities, invariants, order state machine (no packages)
+│   ├── FreshCart.Infrastructure/ EF Core, configurations, seeder, JWT, password hashing
+│   ├── FreshCart.Migrations.SqlServer/   migrations for SQL Server
+│   ├── FreshCart.Migrations.PostgreSql/  migrations for PostgreSQL
+│   └── FreshCart.Api/           HTTP surface: endpoints, DTOs, middleware, Program.cs
+├── tests/FreshCart.Tests/       unit tests today, integration suite in Phase 5
+├── .github/workflows/ci.yml     build + test on every push
+├── Dockerfile                   multi-stage, non-root runtime image
+├── docker-compose.yml           api + SQL Server (PostgreSQL profile for the demo shape)
+├── .env.example                 every setting, no secrets
 └── FreshCart.sln
 ```
 
@@ -156,12 +154,26 @@ and the price of each choice are in [`docs/architecture.md`](docs/architecture.m
 
 ```bash
 dotnet test                                    # everything
-dotnet test --filter Category=Unit             # fast suite, no Docker
-dotnet test --filter Category=Integration      # endpoints against a real database
+dotnet test --filter Category=Unit             # fast suite, no database
+dotnet test --filter Category=Integration      # endpoints against a real database (Phase 5)
 ```
 
-The suite is split so a unit-only run needs no database. Counts are published per phase in
-the commit message and in `docs/read-first.md`.
+Current state: **31 tests, all passing, none of them needs a database** — the HTTP pipeline,
+the domain rules (order state machine, stock, cart) and the EF model on both providers.
+Counts are published per phase in `docs/read-first.md`.
+
+Schema:
+
+```bash
+# apply migrations and seed demo data (compose does this for you)
+Database__MigrateOnStartup=true Seed__Enabled=true dotnet run --project src/FreshCart.Api
+
+# add a migration, once per provider
+dotnet ef migrations add <Name> --project src/FreshCart.Migrations.SqlServer \
+  --startup-project src/FreshCart.Api -- --provider SqlServer
+dotnet ef migrations add <Name> --project src/FreshCart.Migrations.PostgreSql \
+  --startup-project src/FreshCart.Api -- --provider PostgreSql
+```
 
 ---
 
@@ -170,7 +182,7 @@ the commit message and in `docs/read-first.md`.
 | Phase | Content | Status |
 |-------|---------|--------|
 | 1 | Docs, contract, skeleton, Docker, CI | ✅ |
-| 2 | Domain model, migrations, seed | ⏳ |
+| 2 | Domain model, migrations (both providers), seed | ✅ |
 | 3 | Auth (JWT + refresh rotation) | ⏳ |
 | 4 | Catalog, cart, orders, payment sandbox | ⏳ |
 | 5 | Security review, integration + E2E suites | ⏳ |

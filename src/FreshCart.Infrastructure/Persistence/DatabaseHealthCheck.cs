@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
-namespace FreshCart.Api.Infrastructure.Persistence;
+namespace FreshCart.Infrastructure.Persistence;
 
 /// <summary>
 /// Readiness probe: the API is ready only when the database answers. Liveness deliberately

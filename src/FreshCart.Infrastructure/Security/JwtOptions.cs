@@ -1,4 +1,4 @@
-namespace FreshCart.Api.Infrastructure.Security;
+namespace FreshCart.Infrastructure.Security;
 
 /// <summary>Bound from the <c>Jwt</c> configuration section. No secret is committed.</summary>
 public sealed class JwtOptions

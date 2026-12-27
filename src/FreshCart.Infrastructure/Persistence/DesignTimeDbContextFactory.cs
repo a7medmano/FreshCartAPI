@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 
-namespace FreshCart.Api.Infrastructure.Persistence;
+namespace FreshCart.Infrastructure.Persistence;
 
 /// <summary>
 /// Used by <c>dotnet ef</c> only. The provider is chosen the same way the application chooses
