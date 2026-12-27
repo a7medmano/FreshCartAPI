@@ -213,6 +213,125 @@ public sealed class ApiIntegrationTests(PostgresFixture fixture) : IClassFixture
         Assert.Equal(product.Stock, afterCancel.GetProperty("stockQuantity").GetInt32());
     }
 
+    [SkippableFact]
+    [Trait("Category", "Integration")]
+    public async Task An_admin_can_adjust_stock_and_a_customer_cannot()
+    {
+        Skip.IfNot(fixture.Available, $"Set {PostgresFixture.ConnectionVariable} to run integration tests.");
+
+        var client = fixture.Factory.CreateClient();
+        var adminToken = await AdminTokenAsync(client);
+        var (customerToken, _) = await RegisterAsync(client, "stock");
+        var product = await ProductBySlugAsync(client, "integration-race-product");
+
+        var byCustomer = await SendAsync(client, HttpMethod.Patch, $"/api/v1/products/{product.Id}/stock", customerToken, new { delta = 1 });
+        await AssertForbiddenAsync(byCustomer);
+
+        var byAdmin = await SendAsync(client, HttpMethod.Patch, $"/api/v1/products/{product.Id}/stock", adminToken, new { delta = 1 });
+        Assert.Equal(HttpStatusCode.OK, byAdmin.StatusCode);
+    }
+
+    /// <summary>
+    /// The regression pin for the admin-403 bug. One positive and one negative case on every
+    /// admin route, because a role check that never matches makes every "customer is refused"
+    /// test pass for the wrong reason while no admin can do anything at all.
+    /// </summary>
+    [SkippableFact]
+    [Trait("Category", "Integration")]
+    public async Task Every_admin_endpoint_accepts_an_admin_and_rejects_a_customer()
+    {
+        Skip.IfNot(fixture.Available, $"Set {PostgresFixture.ConnectionVariable} to run integration tests.");
+
+        var client = fixture.Factory.CreateClient();
+        var adminToken = await AdminTokenAsync(client);
+        var (customerToken, _) = await RegisterAsync(client, "adminmatrix");
+
+        // ---- categories: create, update, delete
+        var categoryName = "Matrix " + Guid.NewGuid().ToString("N")[..8];
+        var createCategory = new { name = categoryName, description = "Created by the admin matrix test." };
+
+        await AssertForbiddenAsync(await SendAsync(client, HttpMethod.Post, "/api/v1/categories", customerToken, createCategory));
+        var createdCategory = await SendAsync(client, HttpMethod.Post, "/api/v1/categories", adminToken, createCategory);
+        Assert.Equal(HttpStatusCode.Created, createdCategory.StatusCode);
+        var categoryId = (await createdCategory.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        var updateCategory = new { name = categoryName + " v2", description = "Renamed by the admin matrix test." };
+        await AssertForbiddenAsync(await SendAsync(client, HttpMethod.Put, $"/api/v1/categories/{categoryId}", customerToken, updateCategory));
+        Assert.Equal(HttpStatusCode.OK,
+            (await SendAsync(client, HttpMethod.Put, $"/api/v1/categories/{categoryId}", adminToken, updateCategory)).StatusCode);
+
+        // ---- products: create, update, stock, delete
+        var createProduct = new
+        {
+            name = "Matrix Product",
+            description = "A product created by the admin matrix test.",
+            price = 250m,
+            stockQuantity = 5,
+            categoryId,
+            imageUrl = (string?)null,
+        };
+
+        await AssertForbiddenAsync(await SendAsync(client, HttpMethod.Post, "/api/v1/products", customerToken, createProduct));
+        var createdProduct = await SendAsync(client, HttpMethod.Post, "/api/v1/products", adminToken, createProduct);
+        Assert.Equal(HttpStatusCode.Created, createdProduct.StatusCode);
+        var productId = (await createdProduct.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        var updateProduct = new
+        {
+            name = "Matrix Product v2",
+            description = "A product renamed by the admin matrix test.",
+            price = 275m,
+            categoryId,
+            imageUrl = (string?)null,
+        };
+        await AssertForbiddenAsync(await SendAsync(client, HttpMethod.Put, $"/api/v1/products/{productId}", customerToken, updateProduct));
+        Assert.Equal(HttpStatusCode.OK,
+            (await SendAsync(client, HttpMethod.Put, $"/api/v1/products/{productId}", adminToken, updateProduct)).StatusCode);
+
+        await AssertForbiddenAsync(await SendAsync(client, HttpMethod.Patch, $"/api/v1/products/{productId}/stock", customerToken, new { delta = 1 }));
+        var adjusted = await SendAsync(client, HttpMethod.Patch, $"/api/v1/products/{productId}/stock", adminToken, new { delta = 1 });
+        Assert.Equal(HttpStatusCode.OK, adjusted.StatusCode);
+        Assert.Equal(6, (await adjusted.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("stockQuantity").GetInt32());
+
+        // ---- orders: the admin status machine (a paid order is the only one it will move)
+        await AddToCartAsync(client, customerToken, productId, 1);
+        var order = await CheckoutAsync(client, customerToken, Guid.NewGuid().ToString());
+        Assert.Equal(HttpStatusCode.Created, order.StatusCode);
+        var orderId = (await order.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
+
+        var intent = await SendAsync(client, HttpMethod.Post, $"/api/v1/payments/{orderId}/intent", customerToken, new { });
+        Assert.Equal(HttpStatusCode.Created, intent.StatusCode);
+        var paymentId = (await intent.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("paymentId").GetString();
+        var confirm = await SendAsync(client, HttpMethod.Post, $"/api/v1/payments/{paymentId}/confirm", customerToken,
+            new { outcome = "succeeded" }, secret: PostgresFixture.SandboxSecret);
+        Assert.Equal(HttpStatusCode.OK, confirm.StatusCode);
+
+        await AssertForbiddenAsync(await SendAsync(client, HttpMethod.Patch, $"/api/v1/orders/{orderId}/status", customerToken, new { status = "Processing" }));
+        var moved = await SendAsync(client, HttpMethod.Patch, $"/api/v1/orders/{orderId}/status", adminToken, new { status = "Processing" });
+        Assert.Equal(HttpStatusCode.OK, moved.StatusCode);
+        Assert.Equal("Processing", (await moved.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("status").GetString());
+
+        // ---- deletes: a soft-deleted product still holds its category's foreign key, so the
+        // category delete is refused with the documented 409 rather than a database error.
+        await AssertForbiddenAsync(await SendAsync(client, HttpMethod.Delete, $"/api/v1/products/{productId}", customerToken, new { }));
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await SendAsync(client, HttpMethod.Delete, $"/api/v1/products/{productId}", adminToken, new { })).StatusCode);
+
+        var stillReferenced = await SendAsync(client, HttpMethod.Delete, $"/api/v1/categories/{categoryId}", adminToken, new { });
+        Assert.Equal(HttpStatusCode.Conflict, stillReferenced.StatusCode);
+        Assert.Equal("category-not-empty",
+            (await stillReferenced.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+
+        var emptyCategory = await SendAsync(client, HttpMethod.Post, "/api/v1/categories", adminToken,
+            new { name = "Matrix Empty " + Guid.NewGuid().ToString("N")[..8], description = "A category with no products at all." });
+        Assert.Equal(HttpStatusCode.Created, emptyCategory.StatusCode);
+        var emptyCategoryId = (await emptyCategory.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        await AssertForbiddenAsync(await SendAsync(client, HttpMethod.Delete, $"/api/v1/categories/{emptyCategoryId}", customerToken, new { }));
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await SendAsync(client, HttpMethod.Delete, $"/api/v1/categories/{emptyCategoryId}", adminToken, new { })).StatusCode);
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private static string UniqueEmail(string tag) => $"{tag}-{Guid.NewGuid():N}@freshcart.test";
@@ -229,6 +348,23 @@ public sealed class ApiIntegrationTests(PostgresFixture fixture) : IClassFixture
         var response = await client.PostAsJsonAsync("/api/v1/auth/register", new { email, password = "Str0ngPass!", fullName = $"User {tag}" });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await ReadTokenAsync(response), email);
+    }
+
+    private async Task<string> AdminTokenAsync(HttpClient client)
+    {
+        var response = await client.PostAsJsonAsync("/api/v1/auth/login",
+            new { email = PostgresFixture.AdminEmail, password = PostgresFixture.AdminPassword });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await ReadTokenAsync(response);
+    }
+
+    /// <summary>A refusal has to be the documented problem body, not an empty 403.</summary>
+    private static async Task AssertForbiddenAsync(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("forbidden", body.GetProperty("code").GetString());
     }
 
     private static async Task<JsonElement> GetAuthorisedAsync(HttpClient client, string token, string path)
