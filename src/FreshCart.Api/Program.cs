@@ -29,6 +29,10 @@ builder.Services.AddProblemDetails(options =>
 });
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
+// Enums travel as strings in both directions: the contract says "Pending", not 0.
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
+
 builder.Services.AddOpenApi("v1");
 builder.Services.AddPersistence(builder.Configuration);
 builder.Services.AddJwtAuthentication(builder.Configuration, builder.Environment);
@@ -37,6 +41,9 @@ builder.Services.AddSpaCors(builder.Configuration);
 
 // Application services (one per use case) and the token issuer.
 builder.Services.AddScoped<AuthService>();
+builder.Services.AddScoped<CatalogService>();
+builder.Services.AddScoped<CartService>();
+builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<TokenService>();
 
 builder.Services
@@ -65,6 +72,9 @@ app.UseAuthorization();
 // Endpoints
 // ---------------------------------------------------------------------------
 app.MapAuthEndpoints();
+app.MapCatalogEndpoints();
+app.MapCartEndpoints();
+app.MapOrderEndpoints();
 app.MapHealthEndpoints();
 app.MapOpenApi();
 
