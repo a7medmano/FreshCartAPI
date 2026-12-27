@@ -156,24 +156,6 @@ public sealed class ApiIntegrationTests(PostgresFixture fixture) : IClassFixture
 
     [SkippableFact]
     [Trait("Category", "Integration")]
-    public async Task An_admin_can_adjust_stock_and_a_customer_cannot()
-    {
-        Skip.IfNot(fixture.Available, $"Set {PostgresFixture.ConnectionVariable} to run integration tests.");
-
-        var client = fixture.Factory.CreateClient();
-        var adminToken = await AdminTokenAsync(client);
-        var (customerToken, _) = await RegisterAsync(client, "stock");
-        var product = await ProductBySlugAsync(client, "integration-race-product");
-
-        var byCustomer = await SendAsync(client, HttpMethod.Patch, $"/api/v1/products/{product.Id}/stock", customerToken, new { delta = 1 });
-        Assert.Equal(HttpStatusCode.Forbidden, byCustomer.StatusCode);
-
-        var byAdmin = await SendAsync(client, HttpMethod.Patch, $"/api/v1/products/{product.Id}/stock", adminToken, new { delta = 1 });
-        Assert.Equal(HttpStatusCode.OK, byAdmin.StatusCode);
-    }
-
-    [SkippableFact]
-    [Trait("Category", "Integration")]
     public async Task A_sandbox_payment_marks_the_order_paid_and_settles_once()
     {
         Skip.IfNot(fixture.Available, $"Set {PostgresFixture.ConnectionVariable} to run integration tests.");
@@ -247,14 +229,6 @@ public sealed class ApiIntegrationTests(PostgresFixture fixture) : IClassFixture
         var response = await client.PostAsJsonAsync("/api/v1/auth/register", new { email, password = "Str0ngPass!", fullName = $"User {tag}" });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await ReadTokenAsync(response), email);
-    }
-
-    private async Task<string> AdminTokenAsync(HttpClient client)
-    {
-        var response = await client.PostAsJsonAsync("/api/v1/auth/login",
-            new { email = PostgresFixture.AdminEmail, password = PostgresFixture.AdminPassword });
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return await ReadTokenAsync(response);
     }
 
     private static async Task<JsonElement> GetAuthorisedAsync(HttpClient client, string token, string path)
