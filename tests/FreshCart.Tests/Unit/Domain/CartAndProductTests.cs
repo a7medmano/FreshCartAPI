@@ -1,7 +1,7 @@
-using FreshCart.Api.Domain;
+using FreshCart.Domain;
 using Xunit;
 
-namespace FreshCart.Tests.Unit.Domain;
+namespace FreshCart.Tests.Unit.DomainRules;
 
 public sealed class CartAndProductTests
 {
