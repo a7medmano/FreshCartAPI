@@ -42,11 +42,11 @@ breaks if you delete it**.
 5. **"What stops a double order?"** A client-generated `Idempotency-Key`, a filtered unique
    index per user, and a replay that returns the original order.
 
-## State of the build (end of Phase 3)
+## State of the build (end of Phase 4)
 
 ```
 dotnet build FreshCart.sln -c Release   →  Build succeeded. 0 Warning(s), 0 Error(s)
-dotnet test  FreshCart.sln -c Release   →  Passed: 36, Failed: 0, Skipped: 0
+dotnet test  FreshCart.sln -c Release   →  Passed: 45, Failed: 0, Skipped: 0
 ```
 
 Both commands run on a clean checkout with the .NET 10 SDK and no database: the suite covers

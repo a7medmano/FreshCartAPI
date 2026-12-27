@@ -44,6 +44,7 @@ builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<CatalogService>();
 builder.Services.AddScoped<CartService>();
 builder.Services.AddScoped<OrderService>();
+builder.Services.AddScoped<PaymentService>();
 builder.Services.AddScoped<TokenService>();
 
 builder.Services
@@ -75,6 +76,7 @@ app.MapAuthEndpoints();
 app.MapCatalogEndpoints();
 app.MapCartEndpoints();
 app.MapOrderEndpoints();
+app.MapPaymentEndpoints();
 app.MapHealthEndpoints();
 app.MapOpenApi();
 

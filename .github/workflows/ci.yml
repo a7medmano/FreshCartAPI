@@ -1,8 +1,7 @@
-# FreshCart API — continuous integration.
+# FreshCart API - continuous integration.
 #
 # NOTE: GitHub Actions minutes for this account are exhausted until 2027-01-01, so this
-# workflow has been syntax-reviewed but not executed yet. It is committed now because CI is
-# part of the definition of done and the YAML must not be improvised later.
+# workflow has been syntax-reviewed but not executed yet. The first run is due on that date.
 name: ci
 
 on:
@@ -23,12 +22,29 @@ env:
 
 jobs:
   build-and-test:
-    name: build + test (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest]
+    name: build + test
+    runs-on: ubuntu-latest
+
+    services:
+      # The integration suite builds a throwaway database from the real migrations, so CI
+      # needs a real PostgreSQL, not a mock. This is the same provider the demo deploys on.
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      TEST_DATABASE_CONNECTION: Host=localhost;Port=5432;Database=postgres;Username=postgres;Password=postgres
+
     steps:
       - uses: actions/checkout@v4
 
@@ -46,10 +62,11 @@ jobs:
       - name: Format check
         run: dotnet format FreshCart.sln --verify-no-changes --no-restore
 
-      - name: Tests
-        # Phase 1 runs the whole suite (16 tests). From Phase 5 the integration half is
-        # split out with `--filter Category=Integration`, which needs a SQL Server container.
-        run: dotnet test tests/FreshCart.Tests/FreshCart.Tests.csproj -c Release --no-build --logger "trx;LogFileName=tests.trx"
+      - name: Unit tests
+        run: dotnet test tests/FreshCart.Tests/FreshCart.Tests.csproj -c Release --no-build --filter Category=Unit --logger "trx;LogFileName=unit.trx"
+
+      - name: Integration tests
+        run: dotnet test tests/FreshCart.Tests/FreshCart.Tests.csproj -c Release --no-build --filter Category=Integration --logger "trx;LogFileName=integration.trx"
 
       - name: Upload test results
         if: always()
@@ -58,6 +75,29 @@ jobs:
           name: test-results
           path: '**/TestResults/*.trx'
           if-no-files-found: ignore
+
+  migrations:
+    name: both migration sets match the model
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install dotnet-ef
+        run: dotnet tool install --global dotnet-ef --version 10.0.16
+
+      - name: SQL Server migrations are current
+        env:
+          CONNECTIONSTRINGS__DEFAULT: Server=localhost,1433;Database=FreshCart;User Id=sa;Password=NotUsedInCi1!;TrustServerCertificate=True
+        run: dotnet ef migrations has-pending-model-changes --project src/FreshCart.Migrations.SqlServer --startup-project src/FreshCart.Api -- --provider SqlServer
+
+      - name: PostgreSQL migrations are current
+        env:
+          CONNECTIONSTRINGS__DEFAULT: Host=localhost;Port=5432;Database=FreshCart;Username=postgres;Password=postgres
+        run: dotnet ef migrations has-pending-model-changes --project src/FreshCart.Migrations.PostgreSql --startup-project src/FreshCart.Api -- --provider PostgreSql
 
   docker:
     name: docker image builds

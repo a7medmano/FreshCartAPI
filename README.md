@@ -153,15 +153,17 @@ and the price of each choice are in [`docs/architecture.md`](docs/architecture.m
 ## Tests
 
 ```bash
-dotnet test                                    # everything
+dotnet test                                    # everything (integration tests skip without a database)
 dotnet test --filter Category=Unit             # fast suite, no database
-dotnet test --filter Category=Integration      # endpoints against a real database (Phase 5)
+TEST_DATABASE_CONNECTION="Host=localhost;Port=5432;Database=postgres;Username=postgres;Password=postgres" \
+  dotnet test --filter Category=Integration    # builds a throwaway database from the migrations
 ```
 
-Current state: **36 tests, all passing, none of them needs a database** — the HTTP pipeline,
-the domain rules (order state machine, stock, cart), the EF model on both providers, and the
-auth primitives. The auth endpoints themselves were verified end to end against a live
-PostgreSQL 18 (register, login, refresh rotation, logout, `me`).
+Current state: **45 tests** — 36 unit tests that need nothing, and 9 integration tests that
+build a throwaway PostgreSQL database from the real migrations and drive the real HTTP pipeline:
+checkout idempotency, the race for the last unit, authorization on the admin endpoints, the
+sandbox payment lifecycle and stock returning on cancel. Without `TEST_DATABASE_CONNECTION`
+the integration tests report as skipped, never as passed.
 Counts are published per phase in `docs/read-first.md`.
 
 Schema:
@@ -186,8 +188,8 @@ dotnet ef migrations add <Name> --project src/FreshCart.Migrations.PostgreSql \
 | 1 | Docs, contract, skeleton, Docker, CI | ✅ |
 | 2 | Domain model, migrations (both providers), seed | ✅ |
 | 3 | Auth (JWT + refresh rotation) | ✅ |
-| 4 | Catalog, cart, orders, payment sandbox | ⏳ |
-| 5 | Security review, integration + E2E suites | ⏳ |
+| 4 | Catalog, cart, orders, payment sandbox | ✅ |
+| 5 | Integration suite (done), security review, CI | 🚧 |
 | 6 | Live deployment (PostgreSQL), screenshots | ⏳ |
 
 ---

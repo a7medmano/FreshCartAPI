@@ -1,0 +1,329 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Xunit;
+
+namespace FreshCart.Tests.Integration;
+
+/// <summary>
+/// End-to-end behaviour against a real PostgreSQL built from the real migrations. These are the
+/// tests that would have caught the admin 403 and the enum 500 without anyone clicking through curl.
+/// </summary>
+[Collection("postgres")]
+public sealed class ApiIntegrationTests(PostgresFixture fixture) : IClassFixture<PostgresFixture>
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    [SkippableFact]
+    [Trait("Category", "Integration")]
+    public async Task Register_login_and_me_work_together()
+    {
+        Skip.IfNot(fixture.Available, $"Set {PostgresFixture.ConnectionVariable} to run integration tests.");
+
+        var client = fixture.Factory.CreateClient();
+        var email = UniqueEmail("flow");
+
+        var register = await client.PostAsJsonAsync("/api/v1/auth/register", new { email, password = "Str0ngPass!", fullName = "Flow User" });
+        Assert.Equal(HttpStatusCode.Created, register.StatusCode);
+
+        var login = await client.PostAsJsonAsync("/api/v1/auth/login", new { email, password = "Str0ngPass!" });
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        var token = await ReadTokenAsync(login);
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/auth/me");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var me = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, me.StatusCode);
+        var body = await me.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(email, body.GetProperty("email").GetString());
+        Assert.Equal("Customer", body.GetProperty("role").GetString());
+    }
+
+    [SkippableFact]
+    [Trait("Category", "Integration")]
+    public async Task Cart_and_checkout_are_anonymous_only_when_they_should_be()
+    {
+        Skip.IfNot(fixture.Available, $"Set {PostgresFixture.ConnectionVariable} to run integration tests.");
+
+        var client = fixture.Factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/v1/cart")).StatusCode);
+
+        var (token, _) = await RegisterAsync(client, "anon");
+        var productId = await FirstProductIdAsync(client);
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/cart/items")
+        {
+            Content = JsonContent.Create(new { productId, quantity = 1 }),
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(request)).StatusCode);
+    }
+
+    [SkippableFact]
+    [Trait("Category", "Integration")]
+    public async Task Checkout_snapshots_prices_decrements_stock_and_clears_the_cart()
+    {
+        Skip.IfNot(fixture.Available, $"Set {PostgresFixture.ConnectionVariable} to run integration tests.");
+
+        var client = fixture.Factory.CreateClient();
+        var (token, _) = await RegisterAsync(client, "checkout");
+        var product = await FirstProductAsync(client);
+
+        await AddToCartAsync(client, token, product.Id, 2);
+        var order = await CheckoutAsync(client, token, Guid.NewGuid().ToString());
+
+        Assert.Equal(HttpStatusCode.Created, order.StatusCode);
+        var body = await order.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Pending", body.GetProperty("status").GetString());
+        Assert.Equal(product.Price * 2 + 50m, body.GetProperty("total").GetDecimal());
+        Assert.Equal(product.Price, body.GetProperty("items")[0].GetProperty("unitPrice").GetDecimal());
+
+        var after = await client.GetFromJsonAsync<JsonElement>($"/api/v1/products/{product.Id}");
+        Assert.Equal(product.Stock - 2, after.GetProperty("stockQuantity").GetInt32());
+
+        var cart = await GetAuthorisedAsync(client, token, "/api/v1/cart");
+        Assert.Equal(0, cart.GetProperty("itemCount").GetInt32());
+    }
+
+    [SkippableFact]
+    [Trait("Category", "Integration")]
+    public async Task The_same_idempotency_key_never_creates_a_second_order()
+    {
+        Skip.IfNot(fixture.Available, $"Set {PostgresFixture.ConnectionVariable} to run integration tests.");
+
+        var client = fixture.Factory.CreateClient();
+        var (token, _) = await RegisterAsync(client, "idem");
+        var product = await FirstProductAsync(client);
+        var key = Guid.NewGuid().ToString();
+
+        await AddToCartAsync(client, token, product.Id, 1);
+        var first = await CheckoutAsync(client, token, key);
+        var second = await CheckoutAsync(client, token, key);
+
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+
+        var firstId = (await first.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
+        var secondId = (await second.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
+        Assert.Equal(firstId, secondId);
+    }
+
+    [SkippableFact]
+    [Trait("Category", "Integration")]
+    public async Task Two_customers_racing_for_the_last_unit_never_both_win()
+    {
+        Skip.IfNot(fixture.Available, $"Set {PostgresFixture.ConnectionVariable} to run integration tests.");
+
+        var client = fixture.Factory.CreateClient();
+        var product = await ProductBySlugAsync(client, "integration-race-product");
+        Assert.Equal(1, product.Stock);
+
+        var (firstToken, _) = await RegisterAsync(client, "race-a");
+        var (secondToken, _) = await RegisterAsync(client, "race-b");
+        await AddToCartAsync(client, firstToken, product.Id, 1);
+        await AddToCartAsync(client, secondToken, product.Id, 1);
+
+        var results = await Task.WhenAll(
+            CheckoutAsync(client, firstToken, Guid.NewGuid().ToString()),
+            CheckoutAsync(client, secondToken, Guid.NewGuid().ToString()));
+
+        var statuses = results.Select(result => result.StatusCode).OrderBy(status => status).ToArray();
+        Assert.Contains(HttpStatusCode.Created, statuses);
+        Assert.Contains(statuses, status => status is HttpStatusCode.Conflict);
+    }
+
+    [SkippableFact]
+    [Trait("Category", "Integration")]
+    public async Task A_customer_cannot_use_the_admin_status_endpoint()
+    {
+        Skip.IfNot(fixture.Available, $"Set {PostgresFixture.ConnectionVariable} to run integration tests.");
+
+        var client = fixture.Factory.CreateClient();
+        var (token, _) = await RegisterAsync(client, "authz");
+        var product = await FirstProductAsync(client);
+
+        await AddToCartAsync(client, token, product.Id, 1);
+        var order = await CheckoutAsync(client, token, Guid.NewGuid().ToString());
+        var orderId = (await order.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
+
+        var attempt = await SendAsync(client, HttpMethod.Patch, $"/api/v1/orders/{orderId}/status", token, new { status = "Paid" });
+
+        Assert.Equal(HttpStatusCode.Forbidden, attempt.StatusCode);
+    }
+
+    [SkippableFact]
+    [Trait("Category", "Integration")]
+    public async Task An_admin_can_adjust_stock_and_a_customer_cannot()
+    {
+        Skip.IfNot(fixture.Available, $"Set {PostgresFixture.ConnectionVariable} to run integration tests.");
+
+        var client = fixture.Factory.CreateClient();
+        var adminToken = await AdminTokenAsync(client);
+        var (customerToken, _) = await RegisterAsync(client, "stock");
+        var product = await ProductBySlugAsync(client, "integration-race-product");
+
+        var byCustomer = await SendAsync(client, HttpMethod.Patch, $"/api/v1/products/{product.Id}/stock", customerToken, new { delta = 1 });
+        Assert.Equal(HttpStatusCode.Forbidden, byCustomer.StatusCode);
+
+        var byAdmin = await SendAsync(client, HttpMethod.Patch, $"/api/v1/products/{product.Id}/stock", adminToken, new { delta = 1 });
+        Assert.Equal(HttpStatusCode.OK, byAdmin.StatusCode);
+    }
+
+    [SkippableFact]
+    [Trait("Category", "Integration")]
+    public async Task A_sandbox_payment_marks_the_order_paid_and_settles_once()
+    {
+        Skip.IfNot(fixture.Available, $"Set {PostgresFixture.ConnectionVariable} to run integration tests.");
+
+        var client = fixture.Factory.CreateClient();
+        var (token, _) = await RegisterAsync(client, "pay");
+        var product = await FirstProductAsync(client);
+
+        await AddToCartAsync(client, token, product.Id, 1);
+        var order = await CheckoutAsync(client, token, Guid.NewGuid().ToString());
+        var orderId = (await order.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
+
+        var intent = await SendAsync(client, HttpMethod.Post, $"/api/v1/payments/{orderId}/intent", token, new { });
+        Assert.Equal(HttpStatusCode.Created, intent.StatusCode);
+        var paymentId = (await intent.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("paymentId").GetString();
+
+        var wrongSecret = await SendAsync(client, HttpMethod.Post, $"/api/v1/payments/{paymentId}/confirm", token,
+            new { outcome = "succeeded" }, secret: "not-the-secret");
+        Assert.Equal(HttpStatusCode.Unauthorized, wrongSecret.StatusCode);
+
+        var confirm = await SendAsync(client, HttpMethod.Post, $"/api/v1/payments/{paymentId}/confirm", token,
+            new { outcome = "succeeded" }, secret: PostgresFixture.SandboxSecret);
+        Assert.Equal(HttpStatusCode.OK, confirm.StatusCode);
+
+        var paid = await GetAuthorisedAsync(client, token, $"/api/v1/orders/{orderId}");
+        Assert.Equal("Paid", paid.GetProperty("status").GetString());
+        Assert.Equal("Succeeded", paid.GetProperty("paymentStatus").GetString());
+
+        var again = await SendAsync(client, HttpMethod.Post, $"/api/v1/payments/{paymentId}/confirm", token,
+            new { outcome = "succeeded" }, secret: PostgresFixture.SandboxSecret);
+        Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+    }
+
+    [SkippableFact]
+    [Trait("Category", "Integration")]
+    public async Task Cancelling_returns_the_stock()
+    {
+        Skip.IfNot(fixture.Available, $"Set {PostgresFixture.ConnectionVariable} to run integration tests.");
+
+        var client = fixture.Factory.CreateClient();
+        var (token, _) = await RegisterAsync(client, "cancel");
+        var product = await FirstProductAsync(client);
+
+        await AddToCartAsync(client, token, product.Id, 1);
+        var order = await CheckoutAsync(client, token, Guid.NewGuid().ToString());
+        var orderId = (await order.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
+
+        var afterCheckout = await client.GetFromJsonAsync<JsonElement>($"/api/v1/products/{product.Id}");
+        Assert.Equal(product.Stock - 1, afterCheckout.GetProperty("stockQuantity").GetInt32());
+
+        var cancel = await SendAsync(client, HttpMethod.Post, $"/api/v1/orders/{orderId}/cancel", token, new { });
+        Assert.Equal(HttpStatusCode.OK, cancel.StatusCode);
+
+        var afterCancel = await client.GetFromJsonAsync<JsonElement>($"/api/v1/products/{product.Id}");
+        Assert.Equal(product.Stock, afterCancel.GetProperty("stockQuantity").GetInt32());
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private static string UniqueEmail(string tag) => $"{tag}-{Guid.NewGuid():N}@freshcart.test";
+
+    private static async Task<string> ReadTokenAsync(HttpResponseMessage response)
+    {
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        return body.GetProperty("accessToken").GetString()!;
+    }
+
+    private async Task<(string Token, string Email)> RegisterAsync(HttpClient client, string tag)
+    {
+        var email = UniqueEmail(tag);
+        var response = await client.PostAsJsonAsync("/api/v1/auth/register", new { email, password = "Str0ngPass!", fullName = $"User {tag}" });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await ReadTokenAsync(response), email);
+    }
+
+    private async Task<string> AdminTokenAsync(HttpClient client)
+    {
+        var response = await client.PostAsJsonAsync("/api/v1/auth/login",
+            new { email = PostgresFixture.AdminEmail, password = PostgresFixture.AdminPassword });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await ReadTokenAsync(response);
+    }
+
+    private static async Task<JsonElement> GetAuthorisedAsync(HttpClient client, string token, string path)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await response.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
+    private static async Task<HttpResponseMessage> SendAsync(
+        HttpClient client, HttpMethod method, string path, string token, object body, string? secret = null)
+    {
+        using var request = new HttpRequestMessage(method, path) { Content = JsonContent.Create(body) };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        if (secret is not null)
+        {
+            request.Headers.Add("X-Sandbox-Secret", secret);
+        }
+
+        return await client.SendAsync(request);
+    }
+
+    private sealed record ProductSnapshot(Guid Id, decimal Price, int Stock);
+
+    private static async Task<ProductSnapshot> FirstProductAsync(HttpClient client)
+    {
+        var page = await client.GetFromJsonAsync<JsonElement>("/api/v1/products?pageSize=50");
+        var item = page.GetProperty("items")[0];
+        return new ProductSnapshot(item.GetProperty("id").GetGuid(), item.GetProperty("price").GetDecimal(), item.GetProperty("stockQuantity").GetInt32());
+    }
+
+    private static async Task<ProductSnapshot> ProductBySlugAsync(HttpClient client, string slug)
+    {
+        var product = await client.GetFromJsonAsync<JsonElement>($"/api/v1/products/slug/{slug}");
+        return new ProductSnapshot(
+            product.GetProperty("id").GetGuid(),
+            product.GetProperty("price").GetDecimal(),
+            product.GetProperty("stockQuantity").GetInt32());
+    }
+
+    private static async Task<Guid> FirstProductIdAsync(HttpClient client) => (await FirstProductAsync(client)).Id;
+
+    private static async Task AddToCartAsync(HttpClient client, string token, Guid productId, int quantity)
+    {
+        var response = await SendAsync(client, HttpMethod.Post, "/api/v1/cart/items", token, new { productId, quantity });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    private static Task<HttpResponseMessage> CheckoutAsync(HttpClient client, string token, string idempotencyKey)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/orders")
+        {
+            Content = JsonContent.Create(new
+            {
+                shippingAddress = new
+                {
+                    fullName = "Integration User",
+                    phone = "+201113098718",
+                    street = "12 El Nasr Street",
+                    city = "Cairo",
+                    governorate = "Cairo",
+                },
+                paymentMethod = "Sandbox",
+            }),
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Headers.Add("Idempotency-Key", idempotencyKey);
+        return client.SendAsync(request);
+    }
+}
