@@ -39,7 +39,8 @@ public sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
             .HasDatabaseName("ix_products_category_id_is_active");
         builder.HasIndex(product => new { product.IsActive, product.Price })
             .HasDatabaseName("ix_products_is_active_price");
-        builder.HasOne<Category>().WithMany().HasForeignKey(product => product.CategoryId)
+        builder.HasOne(product => product.Category).WithMany(category => category.Products)
+            .HasForeignKey(product => product.CategoryId)
             .OnDelete(DeleteBehavior.Restrict);
 
         // Soft delete: inactive products disappear from every query unless a caller opts in
