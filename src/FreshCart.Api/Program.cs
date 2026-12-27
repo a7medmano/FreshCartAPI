@@ -1,7 +1,7 @@
 using FreshCart.Api.Common;
 using FreshCart.Api.Endpoints;
-using FreshCart.Api.Infrastructure.Persistence;
-using FreshCart.Api.Infrastructure.Security;
+using FreshCart.Infrastructure.Persistence;
+using FreshCart.Infrastructure.Security;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Scalar.AspNetCore;
 
@@ -66,6 +66,13 @@ if (app.Environment.IsDevelopment())
 {
     // Human-readable API reference generated from the OpenAPI document.
     app.MapScalarApiReference();
+}
+
+// Migrate and seed on startup when the environment asks for it (docker compose does).
+using (var scope = app.Services.CreateScope())
+{
+    var seeder = scope.ServiceProvider.GetRequiredService<DatabaseSeeder>();
+    await seeder.RunAsync();
 }
 
 app.Run();
