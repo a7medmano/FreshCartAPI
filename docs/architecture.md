@@ -218,7 +218,10 @@ returns `409` when products reference it.
 destroy financial records.
 **Costs:** every product query needs the filter (global filter handles it, but admin views
 must call `IgnoreQueryFilters()` deliberately), and the unique `slug` index now blocks
-reusing a slug of a deleted product — accepted, documented.
+reusing a slug of a deleted product — accepted, documented. The category-delete check is one of
+those deliberate calls: it counts **inactive** products too, because a soft-deleted product still
+holds the foreign key. Counting only active ones let the delete through and the database
+answered with a 500 instead of the documented `409 category-not-empty`.
 
 ### D7 — Optimistic concurrency on stock, no locks
 
@@ -298,16 +301,35 @@ of operating them, which is why they are out of scope now.
 
 ### D15 — Integration tests against a real database, unit tests against nothing
 
-**Chosen:** unit tests for domain rules; integration tests spin the API with
-`WebApplicationFactory` and a **real** SQL Server container (Testcontainers); one E2E test
-walks the customer journey.
-**Alternatives:** EF Core InMemory provider; SQLite in-memory; mocks everywhere.
-**Buys:** tests catch provider-specific SQL, constraints and transaction behaviour — the
-exact bugs that reach production. The InMemory provider silently accepts things SQL Server
-rejects.
-**Costs:** the integration suite needs Docker on the machine and in CI, and it is slower.
-Mitigation: `dotnet test --filter Category=Unit` runs the fast suite without Docker, and the
-Phase 1 smoke test touches no database at all.
+**Chosen:** unit tests for domain rules; integration tests that build a **throwaway PostgreSQL
+database from the real migrations**, seed the minimum data, boot the real HTTP pipeline against
+it with `WebApplicationFactory`, and drop the database afterwards. The server comes from
+`TEST_DATABASE_CONNECTION` (the CI service container, or any PostgreSQL you point it at).
+**Alternatives:** EF Core InMemory provider; SQLite in-memory; Testcontainers; mocks everywhere.
+**Buys:** tests catch provider-specific SQL, constraints, transactions and — twice now — the
+authorization pipeline itself. The InMemory provider silently accepts things PostgreSQL rejects.
+Testcontainers was dropped because the build machine has no Docker; a connection string is one
+environment variable in CI and one in the developer's shell.
+**Costs:** the suite needs a reachable PostgreSQL. Mitigation: `Skip.IfNot` on the connection
+variable, so the integration tests report as **skipped** rather than passing quietly, and
+`dotnet test --filter Category=Unit` runs the fast suite with no database at all.
+
+### D16 — Claims keep the names the tokens are written with
+
+**Chosen:** `JwtBearerOptions.MapInboundClaims = false`, `RoleClaimType = "role"`,
+`NameClaimType = "sub"`. The token issuer writes `sub`, `email`, `role`, `fullName`; the pipeline
+sees exactly those.
+**Alternatives:** leave the default mapping on and use the long WS-Federation claim types
+(`http://schemas.microsoft.com/ws/2008/06/identity/claims/role`) everywhere.
+**Buys:** the claim names in the code, the token, the tests and the contract are the same four
+short strings. No translation layer to forget.
+**Costs:** nothing may depend on the long claim types, and any third-party JWT accepted later
+would have to match. The bug this decision closes is worth naming: with mapping on and
+`RoleClaimType = "role"`, `role` was rewritten to the long URI, so `RequireRole("Admin")` never
+matched. A valid admin token got `403` on every admin route, while every "customer is refused"
+test kept passing for the wrong reason. Two tests pin it now: a unit test that round-trips a real
+token through the real validation parameters, and an integration matrix that hits every admin
+endpoint with both roles.
 
 ## 8. Database provider strategy (SQL Server + PostgreSQL)
 
