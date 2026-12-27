@@ -33,6 +33,7 @@ public static class Problems
         ProblemCodes.Unauthorized => "Authentication required",
         ProblemCodes.ValidationFailed => "One or more validation errors occurred.",
         ProblemCodes.NotFound => "Resource not found",
+        ProblemCodes.Forbidden => "Not allowed",
         _ => "Request could not be completed",
     };
 }
