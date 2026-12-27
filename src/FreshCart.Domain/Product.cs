@@ -20,6 +20,9 @@ public sealed class Product : AuditableEntity
 
     public Guid CategoryId { get; private set; }
 
+    /// <summary>Navigation for reads; writes go through CategoryId.</summary>
+    public Category Category { get; private set; } = null!;
+
     public string? ImageUrl { get; private set; }
 
     public bool IsActive { get; private set; } = true;
