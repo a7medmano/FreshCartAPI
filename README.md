@@ -158,8 +158,10 @@ dotnet test --filter Category=Unit             # fast suite, no database
 dotnet test --filter Category=Integration      # endpoints against a real database (Phase 5)
 ```
 
-Current state: **31 tests, all passing, none of them needs a database** — the HTTP pipeline,
-the domain rules (order state machine, stock, cart) and the EF model on both providers.
+Current state: **36 tests, all passing, none of them needs a database** — the HTTP pipeline,
+the domain rules (order state machine, stock, cart), the EF model on both providers, and the
+auth primitives. The auth endpoints themselves were verified end to end against a live
+PostgreSQL 18 (register, login, refresh rotation, logout, `me`).
 Counts are published per phase in `docs/read-first.md`.
 
 Schema:
@@ -183,7 +185,7 @@ dotnet ef migrations add <Name> --project src/FreshCart.Migrations.PostgreSql \
 |-------|---------|--------|
 | 1 | Docs, contract, skeleton, Docker, CI | ✅ |
 | 2 | Domain model, migrations (both providers), seed | ✅ |
-| 3 | Auth (JWT + refresh rotation) | ⏳ |
+| 3 | Auth (JWT + refresh rotation) | ✅ |
 | 4 | Catalog, cart, orders, payment sandbox | ⏳ |
 | 5 | Security review, integration + E2E suites | ⏳ |
 | 6 | Live deployment (PostgreSQL), screenshots | ⏳ |
