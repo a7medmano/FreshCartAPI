@@ -51,9 +51,9 @@ FreshCartAPI/
 │   ├── Migrations/              EF Core migrations, one folder per provider (§8)
 │   ├── Program.cs               composition root: config, DI, pipeline, endpoint mapping
 │   └── appsettings*.json
-├── tests/
-│   ├── FreshCart.UnitTests/     domain rules, pricing, state machine — no I/O
-│   └── FreshCart.IntegrationTests/  WebApplicationFactory + real database (Testcontainers)
+├── tests/FreshCart.Tests/
+│   ├── Unit/                    domain rules, pipeline smoke tests — no I/O
+│   └── Integration/             WebApplicationFactory + real database (Testcontainers), from Phase 2
 ├── .github/workflows/ci.yml
 ├── Dockerfile                   multi-stage, non-root, no SDK in the runtime image
 ├── docker-compose.yml           api + sqlserver (postgres profile for the demo shape)
