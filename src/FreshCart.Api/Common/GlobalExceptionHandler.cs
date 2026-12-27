@@ -16,6 +16,26 @@ public sealed class GlobalExceptionHandler(
         Exception exception,
         CancellationToken cancellationToken)
     {
+        // A body that cannot be read (wrong JSON type, unknown enum value) is the caller's
+        // problem: 400 with a code, not a 500 that hides what went wrong.
+        if (exception is BadHttpRequestException or System.Text.Json.JsonException)
+        {
+            httpContext.Response.StatusCode = StatusCodes.Status400BadRequest;
+            httpContext.Items[ProblemCodes.ItemKey] = ProblemCodes.ValidationFailed;
+
+            return await problemDetails.TryWriteAsync(new ProblemDetailsContext
+            {
+                HttpContext = httpContext,
+                ProblemDetails = new ProblemDetails
+                {
+                    Status = StatusCodes.Status400BadRequest,
+                    Title = "The request body could not be read.",
+                    Type = ProblemCodes.Type(ProblemCodes.ValidationFailed),
+                    Detail = "Check field types and enum values; enums are upper-camel strings such as \"Paid\".",
+                },
+            });
+        }
+
         logger.LogError(
             exception,
             "Unhandled exception for {Method} {Path} (correlation {CorrelationId})",
