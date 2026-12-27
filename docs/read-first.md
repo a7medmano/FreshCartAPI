@@ -42,17 +42,19 @@ breaks if you delete it**.
 5. **"What stops a double order?"** A client-generated `Idempotency-Key`, a filtered unique
    index per user, and a replay that returns the original order.
 
-## State of the build (end of Phase 2)
+## State of the build (end of Phase 3)
 
 ```
 dotnet build FreshCart.sln -c Release   →  Build succeeded. 0 Warning(s), 0 Error(s)
-dotnet test  FreshCart.sln -c Release   →  Passed: 31, Failed: 0, Skipped: 0
+dotnet test  FreshCart.sln -c Release   →  Passed: 36, Failed: 0, Skipped: 0
 ```
 
 Both commands run on a clean checkout with the .NET 10 SDK and no database: the suite covers
 the HTTP pipeline (health, correlation id, OpenAPI), the slug generator, the domain rules
-(order state machine, stock, cart) and the model configuration on both providers. The
-database-backed integration suite arrives in Phase 5.
+(order state machine, stock, cart), the model configuration on both providers, and the auth
+primitives (JWT claims, refresh-token hashing, password hashing). The auth endpoints were
+exercised end to end against a live PostgreSQL, and the database-backed integration suite
+arrives in Phase 5.
 
 ## The one sentence that explains the project
 

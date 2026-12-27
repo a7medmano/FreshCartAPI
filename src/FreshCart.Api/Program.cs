@@ -1,3 +1,4 @@
+using FreshCart.Api.Application;
 using FreshCart.Api.Common;
 using FreshCart.Api.Endpoints;
 using FreshCart.Infrastructure.Persistence;
@@ -34,6 +35,10 @@ builder.Services.AddJwtAuthentication(builder.Configuration, builder.Environment
 builder.Services.AddApiRateLimiting(builder.Configuration);
 builder.Services.AddSpaCors(builder.Configuration);
 
+// Application services (one per use case) and the token issuer.
+builder.Services.AddScoped<AuthService>();
+builder.Services.AddScoped<TokenService>();
+
 builder.Services
     .AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("database", HealthStatus.Unhealthy, tags: ["ready"]);
@@ -59,6 +64,7 @@ app.UseAuthorization();
 // ---------------------------------------------------------------------------
 // Endpoints
 // ---------------------------------------------------------------------------
+app.MapAuthEndpoints();
 app.MapHealthEndpoints();
 app.MapOpenApi();
 

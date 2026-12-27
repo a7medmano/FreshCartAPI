@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Http;
 using Microsoft.IdentityModel.Tokens;
 
 namespace FreshCart.Infrastructure.Security;
@@ -60,6 +61,37 @@ public static class JwtAuthenticationExtensions
                     IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey)),
                     ValidateLifetime = true,
                     ClockSkew = TimeSpan.FromSeconds(30),
+                    // Claims are emitted as short names ("role"), so validation must look for
+                    // the same name rather than the long WS-Federation URI.
+                    RoleClaimType = "role",
+                    NameClaimType = "sub",
+                };
+
+                // 401s are problem details too, so the client can tell "expired" from
+                // "never authenticated" (docs/api-contract.md section 3.1).
+                bearer.Events = new JwtBearerEvents
+                {
+                    OnChallenge = async context =>
+                    {
+                        context.HandleResponse();
+                        var expired = context.AuthenticateFailure is SecurityTokenExpiredException;
+                        var code = expired ? "token-expired" : "unauthorized";
+
+                        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                        context.Response.ContentType = "application/problem+json";
+                        await context.Response.WriteAsJsonAsync(new
+                        {
+                            type = $"urn:freshcart:error:{code}",
+                            title = expired ? "Access token expired" : "Authentication required",
+                            status = StatusCodes.Status401Unauthorized,
+                            detail = expired
+                                ? "The access token has expired; refresh it and replay the request."
+                                : "This endpoint requires a valid bearer token.",
+                            instance = context.Request.Path.Value,
+                            code,
+                            traceId = context.HttpContext.TraceIdentifier,
+                        });
+                    },
                 };
             });
 
