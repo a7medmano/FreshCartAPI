@@ -1,0 +1,77 @@
+# FreshCart API — continuous integration.
+#
+# NOTE: GitHub Actions minutes for this account are exhausted until 2027-01-01, so this
+# workflow has been syntax-reviewed but not executed yet. It is committed now because CI is
+# part of the definition of done and the YAML must not be improvised later.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  build-and-test:
+    name: build + test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore
+        run: dotnet restore FreshCart.sln
+
+      - name: Build (warnings are errors)
+        run: dotnet build FreshCart.sln -c Release --no-restore -warnaserror
+
+      - name: Format check
+        run: dotnet format FreshCart.sln --verify-no-changes --no-restore
+
+      - name: Unit tests
+        run: dotnet test tests/FreshCart.Tests/FreshCart.Tests.csproj -c Release --no-build --filter Category=Unit --logger "trx;LogFileName=unit.trx"
+
+      - name: Integration tests
+        # Requires Docker on the runner: the suite starts a real SQL Server container.
+        run: dotnet test tests/FreshCart.Tests/FreshCart.Tests.csproj -c Release --no-build --filter Category=Integration --logger "trx;LogFileName=integration.trx"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: '**/TestResults/*.trx'
+          if-no-files-found: ignore
+
+  docker:
+    name: docker image builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          tags: freshcart-api:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
