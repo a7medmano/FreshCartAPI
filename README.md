@@ -8,8 +8,38 @@ deployment story.
 This is the version you can hand to a front-end developer, run on a clean machine, and read
 in an afternoon.
 
-> **Status:** Phase 1 — documentation, API contract and runnable skeleton.
-> The contract is frozen; features land phase by phase (see [`docs/architecture.md`](docs/architecture.md) §11).
+> **Status:** Phase 5 — every feature in the contract is built and tested, and the API runs
+> live (see below). The contract is frozen; see [`docs/architecture.md`](docs/architecture.md) §11
+> for what lands when.
+
+## Live demo
+
+| | |
+|---|---|
+| **API** | <http://freshcartapi.tryasp.net> |
+| **API reference (Scalar)** | <http://freshcartapi.tryasp.net/scalar/v1> |
+| **OpenAPI document** | <http://freshcartapi.tryasp.net/openapi/v1.json> |
+| **Health** | `/health/live` (process) and `/health/ready` (database) |
+| **Database** | Neon Postgres, free plan, Frankfurt/London — separate from any other project |
+| **Hosting** | MonsterASP.NET, free plan, .NET 10 on IIS, deployed from `main` by Git deploy |
+
+The demo runs on a **sandbox** payment gateway: `POST /api/v1/payments/{orderId}/intent` then
+`POST /api/v1/payments/{paymentId}/confirm` with an `X-Sandbox-Secret` header. No provider is
+called and no card data is accepted or stored.
+
+A seeded admin account exists on the demo database so a reviewer can try the admin routes
+(`admin@freshcart.test`). Its password is deliberately **not** published here: an admin that
+anyone on the internet can sign into is an admin that can deactivate every product in the demo.
+Ask me for it, or run the API yourself with `Seed__AdminEmail` and `Seed__AdminPassword` set to
+whatever you like.
+
+Both the API and the database are on free plans: the first request after a quiet period may
+take a moment while the database compute wakes up.
+
+> **Demo-only setting:** the deployment runs with `Database:MigrateOnStartup=true` so the
+> database builds itself on first boot. That is convenient for a demo and **wrong** for a
+> database with real data: a bad migration would run unattended at startup. In production the
+> migration is a deliberate step (`dotnet ef database update`) before the new version goes live.
 
 ---
 
