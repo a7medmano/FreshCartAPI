@@ -53,7 +53,7 @@ breaks if you delete it**.
 
 ## It is deployed
 
-Live: <http://freshcartapi.tryasp.net> · OpenAPI: <http://freshcartapi.tryasp.net/openapi/v1.json>.
+Live: <https://freshcartapi.tryasp.net> · OpenAPI: <https://freshcartapi.tryasp.net/openapi/v1.json>.
 The app is .NET 10 on IIS at MonsterASP (free plan, deployed from `main` by Git deploy), and the
 database is Neon Postgres on its free plan. The deployment step is what turns the two claims this
 repo makes — "runs on a clean machine" and "the tests prove it" — into something a reviewer can
