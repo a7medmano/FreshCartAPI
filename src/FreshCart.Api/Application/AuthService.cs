@@ -58,8 +58,17 @@ public sealed class AuthService(
         var stored = await dbContext.RefreshTokens.SingleOrDefaultAsync(token => token.TokenHash == hash, ct);
         var now = timeProvider.GetUtcNow();
 
-        if (stored is null || !stored.IsActive(now))
+        if (stored is null)
         {
+            return (null, ProblemCodes.InvalidToken);
+        }
+
+        if (!stored.IsActive(now))
+        {
+            // A token that was already rotated away has come back: either it was stolen or the
+            // client is replaying. Both are treated as theft - the whole family dies, so the
+            // attacker's copy stops working and the real user simply logs in again.
+            await RevokeFamilyAsync(stored.FamilyId, now, ct);
             return (null, ProblemCodes.InvalidToken);
         }
 
@@ -70,7 +79,8 @@ public sealed class AuthService(
         }
 
         var raw = tokenService.CreateRefreshToken();
-        var replacement = RefreshToken.Issue(user.Id, tokenService.HashRefreshToken(raw), tokenService.RefreshTokenExpiry());
+        var replacement = RefreshToken.Issue(
+            user.Id, tokenService.HashRefreshToken(raw), tokenService.RefreshTokenExpiry(), stored.FamilyId);
         dbContext.RefreshTokens.Add(replacement);
         stored.Revoke(now, replacement.Id);
         await dbContext.SaveChangesAsync(ct);
@@ -84,17 +94,39 @@ public sealed class AuthService(
             ToResponse(user))), null);
     }
 
-    /// <summary>Idempotent by design: an unknown or already revoked token is still a 204.</summary>
+    /// <summary>
+    /// Idempotent by design: an unknown or already revoked token is still a 204. Logging out ends
+    /// the whole session, so every active token in the family is revoked, not just the one sent.
+    /// </summary>
     public async Task LogoutAsync(string refreshToken, CancellationToken ct)
     {
         var hash = tokenService.HashRefreshToken(refreshToken);
         var stored = await dbContext.RefreshTokens.SingleOrDefaultAsync(token => token.TokenHash == hash, ct);
-        if (stored is null || stored.RevokedAt is not null)
+        if (stored is null)
         {
             return;
         }
 
-        stored.Revoke(timeProvider.GetUtcNow());
+        await RevokeFamilyAsync(stored.FamilyId, timeProvider.GetUtcNow(), ct);
+    }
+
+    /// <summary>Kills every token in one session chain. Safe to call twice.</summary>
+    private async Task RevokeFamilyAsync(Guid familyId, DateTimeOffset now, CancellationToken ct)
+    {
+        var active = await dbContext.RefreshTokens
+            .Where(token => token.FamilyId == familyId && token.RevokedAt == null)
+            .ToListAsync(ct);
+
+        if (active.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var token in active)
+        {
+            token.Revoke(now);
+        }
+
         await dbContext.SaveChangesAsync(ct);
     }
 
@@ -107,7 +139,8 @@ public sealed class AuthService(
     private async Task<AuthResult> IssueTokensAsync(User user, CancellationToken ct)
     {
         var raw = tokenService.CreateRefreshToken();
-        dbContext.RefreshTokens.Add(RefreshToken.Issue(user.Id, tokenService.HashRefreshToken(raw), tokenService.RefreshTokenExpiry()));
+        dbContext.RefreshTokens.Add(RefreshToken.Issue(
+            user.Id, tokenService.HashRefreshToken(raw), tokenService.RefreshTokenExpiry(), Guid.CreateVersion7()));
         await dbContext.SaveChangesAsync(ct);
 
         var access = tokenService.CreateAccessToken(user);
