@@ -28,6 +28,8 @@ public sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<Refresh
         builder.Property(token => token.ExpiresAt).IsRequired();
         builder.HasIndex(token => token.TokenHash).IsUnique().HasDatabaseName("ux_refresh_tokens_token_hash");
         builder.HasIndex(token => token.UserId).HasDatabaseName("ix_refresh_tokens_user_id");
+        builder.Property(token => token.FamilyId).IsRequired();
+        builder.HasIndex(token => token.FamilyId).HasDatabaseName("ix_refresh_tokens_family_id");
         builder.HasOne<User>().WithMany().HasForeignKey(token => token.UserId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<RefreshToken>().WithMany().HasForeignKey(token => token.ReplacedByTokenId)
             .OnDelete(DeleteBehavior.Restrict);
