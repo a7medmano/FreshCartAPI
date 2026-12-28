@@ -103,11 +103,11 @@ app.MapPaymentEndpoints();
 app.MapHealthEndpoints();
 app.MapOpenApi();
 
-if (app.Environment.IsDevelopment())
-{
-    // Human-readable API reference generated from the OpenAPI document.
-    app.MapScalarApiReference();
-}
+// Human-readable API reference generated from the OpenAPI document. Served in every
+// environment on purpose: this is a public demo API, and a reviewer who lands on the host
+// should be able to read and try the endpoints without cloning anything. The document is
+// already public at /openapi/v1.json, so the UI exposes nothing new.
+app.MapScalarApiReference();
 
 // Migrate and seed on startup when the environment asks for it (docker compose does).
 using (var scope = app.Services.CreateScope())
