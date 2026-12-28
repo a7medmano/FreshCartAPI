@@ -440,6 +440,9 @@ namespace FreshCart.Migrations.PostgreSql.Migrations
                     b.Property<DateTimeOffset>("ExpiresAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid>("FamilyId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("ReplacedByTokenId")
                         .HasColumnType("uuid");
 
@@ -458,6 +461,9 @@ namespace FreshCart.Migrations.PostgreSql.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("FamilyId")
+                        .HasDatabaseName("ix_refresh_tokens_family_id");
 
                     b.HasIndex("ReplacedByTokenId");
 
@@ -584,11 +590,13 @@ namespace FreshCart.Migrations.PostgreSql.Migrations
 
             modelBuilder.Entity("FreshCart.Domain.Product", b =>
                 {
-                    b.HasOne("FreshCart.Domain.Category", null)
-                        .WithMany()
+                    b.HasOne("FreshCart.Domain.Category", "Category")
+                        .WithMany("Products")
                         .HasForeignKey("CategoryId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Category");
                 });
 
             modelBuilder.Entity("FreshCart.Domain.RefreshToken", b =>
@@ -608,6 +616,11 @@ namespace FreshCart.Migrations.PostgreSql.Migrations
             modelBuilder.Entity("FreshCart.Domain.Cart", b =>
                 {
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("FreshCart.Domain.Category", b =>
+                {
+                    b.Navigation("Products");
                 });
 
             modelBuilder.Entity("FreshCart.Domain.Order", b =>

@@ -3,6 +3,7 @@ using FreshCart.Api.Common;
 using FreshCart.Api.Endpoints;
 using FreshCart.Infrastructure.Persistence;
 using FreshCart.Infrastructure.Security;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Scalar.AspNetCore;
 
@@ -51,11 +52,33 @@ builder.Services
     .AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("database", HealthStatus.Unhealthy, tags: ["ready"]);
 
+// The rate limiter partitions on the client address. Behind a reverse proxy every request
+// arrives from the proxy, so the real address has to be restored from X-Forwarded-For - but
+// only for proxies we name. With no configured proxy the header is ignored, which is the safe
+// default: a client cannot spoof its own address to escape the limiter.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.ForwardLimit = 1;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+
+    foreach (var proxy in builder.Configuration.GetSection("Proxy:KnownProxies").Get<string[]>() ?? [])
+    {
+        if (System.Net.IPAddress.TryParse(proxy, out var address))
+        {
+            options.KnownProxies.Add(address);
+        }
+    }
+});
+
 var app = builder.Build();
 
 // ---------------------------------------------------------------------------
 // Pipeline (order matters: correlation id first so errors and logs carry it)
 // ---------------------------------------------------------------------------
+// First in the pipeline: everything after it, including the rate limiter, sees the real client.
+app.UseForwardedHeaders();
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseExceptionHandler();
 

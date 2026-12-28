@@ -332,6 +332,153 @@ public sealed class ApiIntegrationTests(PostgresFixture fixture) : IClassFixture
             (await SendAsync(client, HttpMethod.Delete, $"/api/v1/categories/{emptyCategoryId}", adminToken, new { })).StatusCode);
     }
 
+    [SkippableFact]
+    [Trait("Category", "Integration")]
+    public async Task Another_customers_order_is_404_not_403()
+    {
+        Skip.IfNot(fixture.Available, $"Set {PostgresFixture.ConnectionVariable} to run integration tests.");
+
+        var client = fixture.Factory.CreateClient();
+        var (ownerToken, _) = await RegisterAsync(client, "owner");
+        var (strangerToken, _) = await RegisterAsync(client, "stranger");
+        var product = await FirstProductAsync(client);
+
+        await AddToCartAsync(client, ownerToken, product.Id, 1);
+        var order = await CheckoutAsync(client, ownerToken, Guid.NewGuid().ToString());
+        var orderId = (await order.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
+
+        // 404, never 403: the API does not tell a stranger that someone else's order exists.
+        var read = await SendAsync(client, HttpMethod.Get, $"/api/v1/orders/{orderId}", strangerToken, new { });
+        Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
+
+        var cancel = await SendAsync(client, HttpMethod.Post, $"/api/v1/orders/{orderId}/cancel", strangerToken, new { });
+        Assert.Equal(HttpStatusCode.NotFound, cancel.StatusCode);
+
+        var payments = await SendAsync(client, HttpMethod.Get, $"/api/v1/payments/{orderId}", strangerToken, new { });
+        Assert.Equal(HttpStatusCode.NotFound, payments.StatusCode);
+
+        // The owner still sees it, so the 404 is about ownership and not about the order.
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(client, HttpMethod.Get, $"/api/v1/orders/{orderId}", ownerToken, new { })).StatusCode);
+    }
+
+    [SkippableFact]
+    [Trait("Category", "Integration")]
+    public async Task Reusing_a_rotated_token_kills_the_whole_family()
+    {
+        Skip.IfNot(fixture.Available, $"Set {PostgresFixture.ConnectionVariable} to run integration tests.");
+
+        var client = fixture.Factory.CreateClient();
+        var email = UniqueEmail("family");
+        var register = await client.PostAsJsonAsync("/api/v1/auth/register", new { email, password = "Str0ngPass!", fullName = "Family User" });
+        Assert.Equal(HttpStatusCode.Created, register.StatusCode);
+        var first = (await register.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("refreshToken").GetString();
+
+        var rotated = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = first });
+        Assert.Equal(HttpStatusCode.OK, rotated.StatusCode);
+        var second = (await rotated.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("refreshToken").GetString();
+        Assert.NotEqual(first, second);
+
+        var again = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = second });
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        var third = (await again.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("refreshToken").GetString();
+
+        // The replay: a token that was already rotated away comes back. That is the signature of a
+        // stolen token, so the whole chain dies - including the newest token the thief would use.
+        var replay = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = first });
+        Assert.Equal(HttpStatusCode.Unauthorized, replay.StatusCode);
+        Assert.Equal("invalid-token", (await replay.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+
+        var newest = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = third });
+        Assert.Equal(HttpStatusCode.Unauthorized, newest.StatusCode);
+
+        // A fresh login starts a new family and works normally, so the user is inconvenienced once.
+        var login = await client.PostAsJsonAsync("/api/v1/auth/login", new { email, password = "Str0ngPass!" });
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        var fresh = (await login.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("refreshToken").GetString();
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = fresh })).StatusCode);
+    }
+
+    [SkippableFact]
+    [Trait("Category", "Integration")]
+    public async Task Logout_ends_the_whole_session()
+    {
+        Skip.IfNot(fixture.Available, $"Set {PostgresFixture.ConnectionVariable} to run integration tests.");
+
+        var client = fixture.Factory.CreateClient();
+        var email = UniqueEmail("logout");
+        var register = await client.PostAsJsonAsync("/api/v1/auth/register", new { email, password = "Str0ngPass!", fullName = "Logout User" });
+        Assert.Equal(HttpStatusCode.Created, register.StatusCode);
+        var current = (await register.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("refreshToken").GetString();
+
+        // Rotate once, then log out with the newest token: the earlier token in the chain dies too.
+        var rotated = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = current });
+        Assert.Equal(HttpStatusCode.OK, rotated.StatusCode);
+        var newest = (await rotated.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("refreshToken").GetString();
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync("/api/v1/auth/logout", new { refreshToken = newest })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = newest })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = current })).StatusCode);
+    }
+
+    /// <summary>
+    /// The one journey a reviewer is asked to believe: a new customer registers, browses the
+    /// catalogue, fills a cart, checks out and pays in the sandbox, and the order ends up Paid.
+    /// </summary>
+    [SkippableFact]
+    [Trait("Category", "Integration")]
+    public async Task The_whole_customer_journey_ends_with_a_paid_order()
+    {
+        Skip.IfNot(fixture.Available, $"Set {PostgresFixture.ConnectionVariable} to run integration tests.");
+
+        var client = fixture.Factory.CreateClient();
+        var email = UniqueEmail("journey");
+
+        // 1. Register.
+        var register = await client.PostAsJsonAsync("/api/v1/auth/register", new { email, password = "Str0ngPass!", fullName = "Journey User" });
+        Assert.Equal(HttpStatusCode.Created, register.StatusCode);
+        var token = await ReadTokenAsync(register);
+
+        // 2. Browse the catalogue the way the shop page does.
+        var page = await client.GetFromJsonAsync<JsonElement>("/api/v1/products?pageSize=10&sort=price");
+        Assert.True(page.GetProperty("totalItems").GetInt32() >= 3);
+        var product = page.GetProperty("items")[0];
+        var productId = product.GetProperty("id").GetGuid();
+        var stockBefore = product.GetProperty("stockQuantity").GetInt32();
+
+        // 3. Fill the cart and read it back.
+        await AddToCartAsync(client, token, productId, 2);
+        var cart = await GetAuthorisedAsync(client, token, "/api/v1/cart");
+        Assert.Single(cart.GetProperty("items").EnumerateArray());
+        Assert.Equal(2, cart.GetProperty("items")[0].GetProperty("quantity").GetInt32());
+
+        // 4. Check out.
+        var order = await CheckoutAsync(client, token, Guid.NewGuid().ToString());
+        Assert.Equal(HttpStatusCode.Created, order.StatusCode);
+        var placed = await order.Content.ReadFromJsonAsync<JsonElement>();
+        var orderId = placed.GetProperty("id").GetString();
+        Assert.Equal("Pending", placed.GetProperty("status").GetString());
+        Assert.StartsWith("FC-", placed.GetProperty("orderNumber").GetString());
+
+        // 5. Pay in the sandbox.
+        var intent = await SendAsync(client, HttpMethod.Post, $"/api/v1/payments/{orderId}/intent", token, new { });
+        Assert.Equal(HttpStatusCode.Created, intent.StatusCode);
+        var paymentId = (await intent.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("paymentId").GetString();
+        var confirm = await SendAsync(client, HttpMethod.Post, $"/api/v1/payments/{paymentId}/confirm", token,
+            new { outcome = "succeeded" }, secret: PostgresFixture.SandboxSecret);
+        Assert.Equal(HttpStatusCode.OK, confirm.StatusCode);
+
+        // 6. The order is Paid, the stock moved, the cart is empty.
+        var paid = await GetAuthorisedAsync(client, token, $"/api/v1/orders/{orderId}");
+        Assert.Equal("Paid", paid.GetProperty("status").GetString());
+        Assert.Equal("Succeeded", paid.GetProperty("paymentStatus").GetString());
+
+        var after = await client.GetFromJsonAsync<JsonElement>($"/api/v1/products/{productId}");
+        Assert.Equal(stockBefore - 2, after.GetProperty("stockQuantity").GetInt32());
+
+        var emptyCart = await GetAuthorisedAsync(client, token, "/api/v1/cart");
+        Assert.Empty(emptyCart.GetProperty("items").EnumerateArray());
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private static string UniqueEmail(string tag) => $"{tag}-{Guid.NewGuid():N}@freshcart.test";

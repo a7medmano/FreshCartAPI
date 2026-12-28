@@ -20,10 +20,17 @@ public sealed class RefreshToken : AuditableEntity
 
     public Guid? ReplacedByTokenId { get; private set; }
 
+    /// <summary>
+    /// One login session's chain of rotated tokens. Every reuse of a token in the chain revokes
+    /// the whole family, which is how a stolen refresh token is contained: the thief's replay
+    /// kills the victim's session too, so the victim logs in again and the thief is locked out.
+    /// </summary>
+    public Guid FamilyId { get; private set; }
+
     public bool IsActive(DateTimeOffset now) => RevokedAt is null && ExpiresAt > now;
 
-    public static RefreshToken Issue(Guid userId, string tokenHash, DateTimeOffset expiresAt) =>
-        new() { UserId = userId, TokenHash = tokenHash, ExpiresAt = expiresAt };
+    public static RefreshToken Issue(Guid userId, string tokenHash, DateTimeOffset expiresAt, Guid familyId) =>
+        new() { UserId = userId, TokenHash = tokenHash, ExpiresAt = expiresAt, FamilyId = familyId };
 
     public void Revoke(DateTimeOffset now, Guid? replacedByTokenId = null)
     {

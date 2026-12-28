@@ -55,8 +55,8 @@ breaks if you delete it**.
 
 ```
 dotnet build FreshCart.sln -c Release                                  →  Build succeeded. 0 Warning(s), 0 Error(s)
-dotnet test  FreshCart.sln -c Release                                  →  Passed: 39, Skipped: 10
-TEST_DATABASE_CONNECTION=... dotnet test FreshCart.sln -c Release      →  Passed: 49, Failed: 0, Skipped: 0
+dotnet test  FreshCart.sln -c Release                                  →  Passed: 39, Skipped: 14
+TEST_DATABASE_CONNECTION=... dotnet test FreshCart.sln -c Release      →  Passed: 53, Failed: 0, Skipped: 0
 ```
 
 Both commands run on a clean checkout with the .NET 10 SDK. The unit suite needs no database:

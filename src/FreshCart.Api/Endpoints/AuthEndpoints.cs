@@ -87,6 +87,7 @@ public static class AuthEndpoints
         })
         .WithName("Refresh")
         .WithSummary("Rotate a refresh token for a new pair")
+        .RequireRateLimiting(RateLimitingExtensions.AuthPolicy)
         .Produces<AuthResponse>()
         .ProducesProblem(StatusCodes.Status401Unauthorized);
 
@@ -100,6 +101,7 @@ public static class AuthEndpoints
         })
         .WithName("Logout")
         .WithSummary("Revoke a refresh token")
+        .RequireRateLimiting(RateLimitingExtensions.AuthPolicy)
         .Produces(StatusCodes.Status204NoContent);
 
         group.MapGet("/me", async (
