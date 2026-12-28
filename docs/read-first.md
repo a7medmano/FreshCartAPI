@@ -51,6 +51,14 @@ breaks if you delete it**.
    here — `AdminAuthorizationTests` and
    `Every_admin_endpoint_accepts_an_admin_and_rejects_a_customer`.
 
+## It is deployed
+
+Live: <http://freshcartapi.tryasp.net> · OpenAPI: <http://freshcartapi.tryasp.net/openapi/v1.json>.
+The app is .NET 10 on IIS at MonsterASP (free plan, deployed from `main` by Git deploy), and the
+database is Neon Postgres on its free plan. The deployment step is what turns the two claims this
+repo makes — "runs on a clean machine" and "the tests prove it" — into something a reviewer can
+open in a browser. The sandbox payment flow and the seeded admin are documented in the README.
+
 ## State of the build (end of Phase 5)
 
 ```
