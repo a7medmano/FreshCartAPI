@@ -16,9 +16,9 @@ in an afternoon.
 
 | | |
 |---|---|
-| **API** | <http://freshcartapi.tryasp.net> |
-| **API reference (Scalar)** | <http://freshcartapi.tryasp.net/scalar/v1> |
-| **OpenAPI document** | <http://freshcartapi.tryasp.net/openapi/v1.json> |
+| **API** | <https://freshcartapi.tryasp.net> |
+| **API reference (Scalar)** | <https://freshcartapi.tryasp.net/scalar/v1> |
+| **OpenAPI document** | <https://freshcartapi.tryasp.net/openapi/v1.json> |
 | **Health** | `/health/live` (process) and `/health/ready` (database) |
 | **Database** | Neon Postgres, free plan, Frankfurt/London — separate from any other project |
 | **Hosting** | MonsterASP.NET, free plan, .NET 10 on IIS, deployed from `main` by Git deploy |
