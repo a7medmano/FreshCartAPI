@@ -2,7 +2,7 @@
 # Multi-stage build: the SDK never reaches the runtime image.
 
 # ---------- build ----------
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
 # Restore first, on its own layer: package restore is cached until a csproj changes.
@@ -17,7 +17,7 @@ RUN dotnet build src/FreshCart.Api/FreshCart.Api.csproj -c Release --no-restore 
  && dotnet publish src/FreshCart.Api/FreshCart.Api.csproj -c Release --no-restore -o /app/publish /p:UseAppHost=false
 
 # ---------- runtime ----------
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 WORKDIR /app
 
 # Run as a non-root user: a container escape should not land as root.
