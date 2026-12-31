@@ -8,9 +8,9 @@ deployment story.
 This is the version you can hand to a front-end developer, run on a clean machine, and read
 in an afternoon.
 
-> **Status:** Phase 5 — every feature in the contract is built and tested, and the API runs
-> live (see below). The contract is frozen; see [`docs/architecture.md`](docs/architecture.md) §11
-> for what lands when.
+> **Status:** Phase 6, complete. Every feature in the contract is built and tested, the pipeline is
+> green on every push, and the API runs live (see below). The contract is frozen; the build order
+> that got here is in [`docs/architecture.md`](docs/architecture.md) §11.
 
 ## Live demo
 
@@ -21,7 +21,7 @@ in an afternoon.
 | **OpenAPI document** | <https://freshcartapi.tryasp.net/openapi/v1.json> |
 | **Health** | `/health/live` (process) and `/health/ready` (database) |
 | **Database** | Neon Postgres, free plan, Frankfurt/London — separate from any other project |
-| **Hosting** | MonsterASP.NET, free plan, .NET 10 on IIS, deployed from `main` by Git deploy |
+| **Hosting** | MonsterASP.NET, free plan, .NET 11 on IIS, deployed from `main` by Git deploy |
 
 The demo runs on a **sandbox** payment gateway: `POST /api/v1/payments/{orderId}/intent` then
 `POST /api/v1/payments/{paymentId}/confirm` with an `X-Sandbox-Secret` header. No provider is
@@ -40,6 +40,33 @@ take a moment while the database compute wakes up.
 > database builds itself on first boot. That is convenient for a demo and **wrong** for a
 > database with real data: a bad migration would run unattended at startup. In production the
 > migration is a deliberate step (`dotnet ef database update`) before the new version goes live.
+
+---
+
+## What the running API looks like
+
+The reference at `/scalar/v1`, served by the live deployment, generated from the OpenAPI document
+the API itself produces — every group below is a real endpoint set, not a mock-up:
+
+![The API reference on the live deployment](docs/screenshots/api-reference.png)
+
+`/health/ready` answering on the live deployment, which means the process is up *and* the
+database answered:
+
+![The readiness probe on the live deployment](docs/screenshots/health-ready.png)
+
+## Continuous integration
+
+Every push runs four jobs on GitHub Actions, and all four are green:
+
+| Job | What it proves |
+|-----|----------------|
+| `build + test` | `dotnet format --verify-no-changes`, a warnings-as-errors build, then the unit suite and the integration suite against a real PostgreSQL service |
+| `both migration sets match the model` | neither the SQL Server nor the PostgreSQL migration set has drifted from the EF Core model |
+| `docker image builds` | the multi-stage Dockerfile builds |
+| `docker compose up on a clean machine` | `.env.example` → `docker compose up` serves an API whose `/health/ready` answers, on a fresh runner |
+
+Latest run: <https://github.com/a7medmano/FreshCartAPI/actions/workflows/ci.yml>
 
 ---
 
@@ -75,7 +102,7 @@ Then:
 
 The API container waits for SQL Server, applies migrations and seeds demo data on first run.
 
-**Without Docker** (needs the .NET 10 SDK and a SQL Server instance):
+**Without Docker** (needs the .NET 11 SDK and a SQL Server instance):
 
 ```bash
 dotnet restore
@@ -150,15 +177,17 @@ Everything is read from configuration: `appsettings.json` → `appsettings.{Envi
 │   ├── requirements.md          scope, user stories, acceptance criteria, DoD
 │   ├── architecture.md          layers, request flow, ERD, decisions and trade-offs
 │   ├── api-contract.md          every endpoint, request, response, error code
-│   └── read-first.md            the ten files that carry the design
+│   ├── security-review.md       the threat model and what was checked against it
+│   ├── read-first.md            the ten files that carry the design
+│   └── screenshots/             the live API reference and a health probe, as they render
 ├── src/
 │   ├── FreshCart.Domain/        entities, invariants, order state machine (no packages)
 │   ├── FreshCart.Infrastructure/ EF Core, configurations, seeder, JWT, password hashing
 │   ├── FreshCart.Migrations.SqlServer/   migrations for SQL Server
 │   ├── FreshCart.Migrations.PostgreSql/  migrations for PostgreSQL
 │   └── FreshCart.Api/           HTTP surface: endpoints, DTOs, middleware, Program.cs
-├── tests/FreshCart.Tests/       unit tests today, integration suite in Phase 5
-├── .github/workflows/ci.yml     build + test on every push
+├── tests/FreshCart.Tests/       unit suite and integration suite against a real database
+├── .github/workflows/ci.yml     format, build, tests, migrations, image, compose — on every push
 ├── Dockerfile                   multi-stage, non-root runtime image
 ├── docker-compose.yml           api + SQL Server (PostgreSQL profile for the demo shape)
 ├── .env.example                 every setting, no secrets
@@ -189,7 +218,7 @@ TEST_DATABASE_CONNECTION="Host=localhost;Port=5432;Database=postgres;Username=po
   dotnet test --filter Category=Integration    # builds a throwaway database from the migrations
 ```
 
-Current state: **53 tests** — 39 unit tests that need nothing, and 14 integration tests that
+Current state: **51 tests** — 37 unit tests that need nothing, and 14 integration tests that
 build a throwaway PostgreSQL database from the real migrations and drive the real HTTP pipeline:
 checkout idempotency, the race for the last unit, the sandbox payment lifecycle, stock returning
 on cancel, cross-customer access returning `404`, refresh-token reuse detection (a replayed token
@@ -223,8 +252,8 @@ dotnet ef migrations add <Name> --project src/FreshCart.Migrations.PostgreSql \
 | 2 | Domain model, migrations (both providers), seed | ✅ |
 | 3 | Auth (JWT + refresh rotation) | ✅ |
 | 4 | Catalog, cart, orders, payment sandbox | ✅ |
-| 5 | Integration suite (done), security review, CI | 🚧 |
-| 6 | Live deployment (PostgreSQL), screenshots | ⏳ |
+| 5 | Integration suite, security review, CI green | ✅ |
+| 6 | Live deployment (PostgreSQL), screenshots, README | ✅ |
 
 ---
 

@@ -54,20 +54,23 @@ breaks if you delete it**.
 ## It is deployed
 
 Live: <https://freshcartapi.tryasp.net> · OpenAPI: <https://freshcartapi.tryasp.net/openapi/v1.json>.
-The app is .NET 10 on IIS at MonsterASP (free plan, deployed from `main` by Git deploy), and the
+The app is .NET 11 on IIS at MonsterASP (free plan, deployed from `main` by Git deploy), and the
 database is Neon Postgres on its free plan. The deployment step is what turns the two claims this
 repo makes — "runs on a clean machine" and "the tests prove it" — into something a reviewer can
 open in a browser. The sandbox payment flow and the seeded admin are documented in the README.
+The CI workflow that backs the "green on every push" claim runs on every push to `main`:
+<https://github.com/a7medmano/FreshCartAPI/actions/workflows/ci.yml>.
 
-## State of the build (end of Phase 5)
+## State of the build (end of Phase 6)
 
 ```
 dotnet build FreshCart.sln -c Release                                  →  Build succeeded. 0 Warning(s), 0 Error(s)
-dotnet test  FreshCart.sln -c Release                                  →  Passed: 39, Skipped: 14
-TEST_DATABASE_CONNECTION=... dotnet test FreshCart.sln -c Release      →  Passed: 53, Failed: 0, Skipped: 0
+dotnet test  FreshCart.sln -c Release                                  →  Passed: 37, Skipped: 14
+TEST_DATABASE_CONNECTION=... dotnet test FreshCart.sln -c Release      →  Passed: 51, Failed: 0, Skipped: 0
+dotnet format FreshCart.sln --verify-no-changes                        →  no changes (the CI gate)
 ```
 
-Both commands run on a clean checkout with the .NET 10 SDK. The unit suite needs no database:
+Both commands run on a clean checkout with the .NET 11 SDK. The unit suite needs no database:
 the HTTP pipeline (health, correlation id, OpenAPI), the slug generator, the domain rules (order
 state machine, stock, cart), the model configuration on both providers, the auth primitives
 (JWT claims, refresh-token hashing, password hashing) and the claim contract the authorization
