@@ -7,7 +7,13 @@ WORKDIR /src
 
 # Restore first, on its own layer: package restore is cached until a csproj changes.
 COPY FreshCart.sln ./
+# Every project the solution references needs its .csproj here before the restore: a solution
+# restore fails on a missing project file, and it fails on the first one it cannot find.
 COPY src/FreshCart.Api/FreshCart.Api.csproj src/FreshCart.Api/
+COPY src/FreshCart.Domain/FreshCart.Domain.csproj src/FreshCart.Domain/
+COPY src/FreshCart.Infrastructure/FreshCart.Infrastructure.csproj src/FreshCart.Infrastructure/
+COPY src/FreshCart.Migrations.PostgreSql/FreshCart.Migrations.PostgreSql.csproj src/FreshCart.Migrations.PostgreSql/
+COPY src/FreshCart.Migrations.SqlServer/FreshCart.Migrations.SqlServer.csproj src/FreshCart.Migrations.SqlServer/
 COPY tests/FreshCart.Tests/FreshCart.Tests.csproj tests/FreshCart.Tests/
 RUN dotnet restore FreshCart.sln
 
