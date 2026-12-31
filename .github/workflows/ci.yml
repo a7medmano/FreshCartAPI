@@ -118,3 +118,33 @@ jobs:
           tags: freshcart-api:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  compose:
+    name: docker compose up on a clean machine
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start the stack exactly as the README says
+        run: |
+          cp .env.example .env
+          docker compose up -d --build
+
+      - name: The API answers /health/ready
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://localhost:5080/health/ready > /dev/null; then
+              echo "ready after $((attempt * 5))s"
+              curl -fsS http://localhost:5080/health/ready
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "the API never became ready"
+          docker compose ps
+          docker compose logs --tail=200
+          exit 1
+
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
