@@ -35,8 +35,8 @@ public sealed class DatabaseSeeder(
 
     private async Task SeedAdminAsync(CancellationToken cancellationToken)
     {
-        var email = configuration["Seed:AdminEmail"];
-        var password = configuration["Seed:AdminPassword"];
+        string? email = configuration["Seed:AdminEmail"];
+        string? password = configuration["Seed:AdminPassword"];
 
         if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
         {
@@ -44,7 +44,7 @@ public sealed class DatabaseSeeder(
             return;
         }
 
-        var normalised = email.Trim().ToLowerInvariant();
+        string normalised = email.Trim().ToLowerInvariant();
         if (await dbContext.Users.AnyAsync(user => user.Email == normalised, cancellationToken))
         {
             return;

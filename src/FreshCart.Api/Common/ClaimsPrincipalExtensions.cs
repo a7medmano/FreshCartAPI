@@ -8,7 +8,7 @@ public static class ClaimsPrincipalExtensions
     /// <summary>The subject claim, kept as "sub" because inbound claim mapping is off.</summary>
     public static Guid? UserId(this ClaimsPrincipal principal)
     {
-        var subject = principal.FindFirstValue("sub") ?? principal.FindFirstValue(ClaimTypes.NameIdentifier);
+        string? subject = principal.FindFirstValue("sub") ?? principal.FindFirstValue(ClaimTypes.NameIdentifier);
         return Guid.TryParse(subject, out var id) ? id : null;
     }
 

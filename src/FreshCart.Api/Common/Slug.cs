@@ -23,9 +23,9 @@ public static class Slug
         }
 
         var builder = new StringBuilder(value.Length);
-        var lastWasSeparator = false;
+        bool lastWasSeparator = false;
 
-        foreach (var character in value.Trim().ToLowerInvariant())
+        foreach (char character in value.Trim().ToLowerInvariant())
         {
             if (character is >= 'a' and <= 'z' or >= '0' and <= '9')
             {
@@ -39,7 +39,7 @@ public static class Slug
             }
         }
 
-        var slug = builder.ToString().Trim('-');
+        string slug = builder.ToString().Trim('-');
         return slug.Length <= MaxLength ? slug : slug[..MaxLength].Trim('-');
     }
 }

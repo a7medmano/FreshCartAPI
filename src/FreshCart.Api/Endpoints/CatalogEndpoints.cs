@@ -95,7 +95,7 @@ public static class CatalogEndpoints
 
         group.MapDelete("/{id:guid}", async (Guid id, HttpContext http, CatalogService catalog, CancellationToken ct) =>
             {
-                var error = await catalog.DeleteCategoryAsync(id, ct);
+                string? error = await catalog.DeleteCategoryAsync(id, ct);
                 return error switch
                 {
                     null => Results.NoContent(),
@@ -236,7 +236,7 @@ public static class CatalogEndpoints
 
         group.MapDelete("/{id:guid}", async (Guid id, HttpContext http, CatalogService catalog, CancellationToken ct) =>
             {
-                var error = await catalog.DeleteProductAsync(id, ct);
+                string? error = await catalog.DeleteProductAsync(id, ct);
                 return error is null
                     ? Results.NoContent()
                     : Problems.Create(http, StatusCodes.Status404NotFound, error, "Product not found.");

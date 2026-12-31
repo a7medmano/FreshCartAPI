@@ -79,8 +79,8 @@ public sealed class Order : AuditableEntity
             throw new DomainValidationException("An order needs at least one line.");
         }
 
-        var subtotal = lines.Sum(line => line.LineTotal);
-        var shipping = ShippingPolicy.Calculate(subtotal);
+        decimal subtotal = lines.Sum(line => line.LineTotal);
+        decimal shipping = ShippingPolicy.Calculate(subtotal);
 
         var order = new Order
         {
@@ -119,7 +119,7 @@ public sealed class Order : AuditableEntity
     /// </summary>
     public void Cancel(DateTimeOffset now, Guid? changedByUserId, string? reason)
     {
-        var paid = PaymentStatus == PaymentStatus.Succeeded;
+        bool paid = PaymentStatus == PaymentStatus.Succeeded;
         TransitionTo(paid ? OrderStatus.Refunded : OrderStatus.Cancelled, changedByUserId, reason, now);
 
         if (paid)

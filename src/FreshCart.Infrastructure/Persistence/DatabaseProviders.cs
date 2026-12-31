@@ -38,7 +38,7 @@ public static class DatabaseProviders
                 "(or ConnectionStrings:Default in appsettings) - see .env.example.");
         }
 
-        var migrationsAssembly = MigrationsAssemblyFor(provider);
+        string migrationsAssembly = MigrationsAssemblyFor(provider);
 
         return IsPostgreSql(provider)
             ? options.UseNpgsql(connectionString, npgsql => npgsql.MigrationsAssembly(migrationsAssembly))

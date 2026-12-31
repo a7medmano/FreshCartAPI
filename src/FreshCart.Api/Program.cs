@@ -22,7 +22,7 @@ builder.Services.AddProblemDetails(options =>
         context.ProblemDetails.Instance ??= http.Request.Path;
         context.ProblemDetails.Extensions["traceId"] = http.TraceIdentifier;
 
-        if (http.Items.TryGetValue(ProblemCodes.ItemKey, out var value) && value is string code)
+        if (http.Items.TryGetValue(ProblemCodes.ItemKey, out object? value) && value is string code)
         {
             context.ProblemDetails.Extensions["code"] = code;
         }
@@ -63,7 +63,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.KnownIPNetworks.Clear();
     options.KnownProxies.Clear();
 
-    foreach (var proxy in builder.Configuration.GetSection("Proxy:KnownProxies").Get<string[]>() ?? [])
+    foreach (string proxy in builder.Configuration.GetSection("Proxy:KnownProxies").Get<string[]>() ?? [])
     {
         if (System.Net.IPAddress.TryParse(proxy, out var address))
         {

@@ -144,8 +144,8 @@ public sealed class CartService(AppDbContext dbContext)
                 product.IsActive && product.StockQuantity >= item.Quantity));
         }
 
-        var subtotal = items.Sum(item => item.LineTotal);
-        var currency = products.Values.FirstOrDefault()?.Currency ?? "EGP";
+        decimal subtotal = items.Sum(item => item.LineTotal);
+        string currency = products.Values.FirstOrDefault()?.Currency ?? "EGP";
         return new CartResponse(items, items.Sum(item => item.Quantity), subtotal, currency);
     }
 }

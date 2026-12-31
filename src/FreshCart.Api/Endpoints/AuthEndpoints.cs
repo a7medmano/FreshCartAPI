@@ -110,7 +110,7 @@ public static class AuthEndpoints
             AuthService auth,
             CancellationToken ct) =>
         {
-            var subject = principal.FindFirstValue(ClaimTypes.NameIdentifier) ?? principal.FindFirstValue("sub");
+            string? subject = principal.FindFirstValue(ClaimTypes.NameIdentifier) ?? principal.FindFirstValue("sub");
             if (!Guid.TryParse(subject, out var userId))
             {
                 return Problems.Create(http, StatusCodes.Status401Unauthorized, ProblemCodes.Unauthorized,

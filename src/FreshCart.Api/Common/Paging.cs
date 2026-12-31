@@ -10,8 +10,8 @@ public static class Paging
     /// <summary>1-based page, clamped so a bad query string can never cause a 500.</summary>
     public static (int Page, int PageSize) Normalise(int page, int pageSize)
     {
-        var normalisedPage = page < 1 ? 1 : page;
-        var normalisedSize = pageSize < 1 ? DefaultPageSize : Math.Min(pageSize, MaxPageSize);
+        int normalisedPage = page < 1 ? 1 : page;
+        int normalisedSize = pageSize < 1 ? DefaultPageSize : Math.Min(pageSize, MaxPageSize);
         return (normalisedPage, normalisedSize);
     }
 

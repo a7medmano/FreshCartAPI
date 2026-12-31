@@ -33,7 +33,7 @@ public sealed class SlugTests
     [Trait("Category", "Unit")]
     public void From_caps_the_slug_at_the_column_length()
     {
-        var slug = Slug.From(new string('a', 500));
+        string slug = Slug.From(new string('a', 500));
 
         Assert.Equal(Slug.MaxLength, slug.Length);
     }
@@ -42,7 +42,7 @@ public sealed class SlugTests
     [Trait("Category", "Unit")]
     public void From_never_leaves_a_trailing_dash_after_truncation()
     {
-        var slug = Slug.From(string.Concat(new string('a', Slug.MaxLength - 1), " tail"));
+        string slug = Slug.From(string.Concat(new string('a', Slug.MaxLength - 1), " tail"));
 
         Assert.False(slug.EndsWith("-", StringComparison.Ordinal));
     }

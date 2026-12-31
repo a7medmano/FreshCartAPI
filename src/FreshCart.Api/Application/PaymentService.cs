@@ -3,7 +3,6 @@ using FreshCart.Api.Contracts;
 using FreshCart.Domain;
 using FreshCart.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 
 namespace FreshCart.Api.Application;
 
@@ -59,7 +58,7 @@ public sealed class PaymentService(
     public async Task<(PaymentResponse? Result, string? Error)> ConfirmAsync(
         Guid userId, Guid paymentId, string outcome, string? sandboxSecret, CancellationToken ct)
     {
-        var expected = configuration["Payment:SandboxSecret"];
+        string? expected = configuration["Payment:SandboxSecret"];
         if (string.IsNullOrWhiteSpace(expected) || !string.Equals(expected, sandboxSecret, StringComparison.Ordinal))
         {
             return (null, ProblemCodes.InvalidSandboxSecret);
@@ -102,7 +101,7 @@ public sealed class PaymentService(
 
     public async Task<PaymentResponse?> GetLatestAsync(Guid userId, Guid orderId, CancellationToken ct)
     {
-        var ownsOrder = await dbContext.Orders
+        bool ownsOrder = await dbContext.Orders
             .AnyAsync(order => order.Id == orderId && order.UserId == userId, ct);
 
         if (!ownsOrder)

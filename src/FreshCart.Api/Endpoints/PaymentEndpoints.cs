@@ -52,7 +52,7 @@ public static class PaymentEndpoints
                     return Problems.Create(http, StatusCodes.Status401Unauthorized, ProblemCodes.Unauthorized, "No user in token.");
                 }
 
-                var secret = http.Request.Headers[SandboxSecretHeader].FirstOrDefault();
+                string? secret = http.Request.Headers[SandboxSecretHeader].FirstOrDefault();
                 var (result, error) = await payments.ConfirmAsync(userId.Value, paymentId, request.Outcome, secret, ct);
 
                 return error switch

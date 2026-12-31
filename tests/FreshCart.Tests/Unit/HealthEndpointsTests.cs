@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using Xunit;
 
 namespace FreshCart.Tests.Unit;
@@ -54,7 +53,7 @@ public sealed class HealthEndpointsTests(ApiFactory factory) : IClassFixture<Api
         var response = await client.GetAsync("/openapi/v1.json");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var document = await response.Content.ReadAsStringAsync();
+        string document = await response.Content.ReadAsStringAsync();
         Assert.Contains("\"openapi\": \"3", document, StringComparison.Ordinal);
         Assert.Contains("\"paths\"", document, StringComparison.Ordinal);
     }

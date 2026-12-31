@@ -7,7 +7,7 @@ public static class CorsPolicies
 
     public static IServiceCollection AddSpaCors(this IServiceCollection services, IConfiguration configuration)
     {
-        var origins = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+        string[] origins = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
         if (origins.Length == 0)
         {
             origins = ["http://localhost:4200"];

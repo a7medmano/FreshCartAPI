@@ -23,7 +23,7 @@ public sealed class Cart : AuditableEntity
         }
 
         var existing = _items.FirstOrDefault(item => item.ProductId == productId);
-        var target = (existing?.Quantity ?? 0) + quantity;
+        int target = (existing?.Quantity ?? 0) + quantity;
         if (target > availableStock)
         {
             throw new InsufficientStockException(productId, availableStock, target);

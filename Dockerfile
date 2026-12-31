@@ -21,8 +21,10 @@ FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 WORKDIR /app
 
 # Run as a non-root user: a container escape should not land as root.
-RUN groupadd --gid 64198 app \
- && useradd --uid 64198 --gid app --create-home app
+# The .NET 11 runtime image already ships an `app` user and group, so creating them again
+# aborts the build with "name already in use"; create them only where they are missing.
+RUN if ! id -g app >/dev/null 2>&1; then groupadd --gid 64198 app; fi \
+ && if ! id -u app >/dev/null 2>&1; then useradd --uid 64198 --gid app --create-home app; fi
 
 ENV ASPNETCORE_URLS=http://+:8080 \
     ASPNETCORE_ENVIRONMENT=Production \

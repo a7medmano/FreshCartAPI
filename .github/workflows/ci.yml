@@ -1,7 +1,7 @@
 # FreshCart API - continuous integration.
 #
-# NOTE: GitHub Actions minutes for this account are exhausted until 2027-01-01, so this
-# workflow has been syntax-reviewed but not executed yet. The first run is due on that date.
+# Runs on every push and pull request to main. The repository is public, so Actions minutes
+# are not billed for it: the workflow runs on each push, green or red.
 name: ci
 
 on:
@@ -88,6 +88,11 @@ jobs:
 
       - name: Install dotnet-ef
         run: dotnet tool install --global dotnet-ef --version 11.0.1
+
+      # `dotnet ef` reads project metadata through the build, so the assets files have to
+      # exist before it runs. Without this the job dies on NETSDK1004, not on a real drift.
+      - name: Restore
+        run: dotnet restore FreshCart.sln
 
       - name: SQL Server migrations are current
         env:

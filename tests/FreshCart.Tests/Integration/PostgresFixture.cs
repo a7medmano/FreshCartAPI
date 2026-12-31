@@ -81,7 +81,7 @@ public sealed class PostgresFixture : IAsyncLifetime
 
         var category = Category.Create("Integration", "integration", "Category created by the integration fixture");
         dbContext.Categories.Add(category);
-        for (var index = 1; index <= 3; index++)
+        for (int index = 1; index <= 3; index++)
         {
             dbContext.Products.Add(Product.Create(
                 $"Integration Product {index}",

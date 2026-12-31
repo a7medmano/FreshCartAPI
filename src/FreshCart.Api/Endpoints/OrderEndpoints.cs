@@ -30,7 +30,7 @@ public static class OrderEndpoints
                     return Problems.Create(http, StatusCodes.Status401Unauthorized, ProblemCodes.Unauthorized, "No user in token.");
                 }
 
-                var key = http.Request.Headers["Idempotency-Key"].FirstOrDefault();
+                string? key = http.Request.Headers["Idempotency-Key"].FirstOrDefault();
                 var (result, error, replayed) = await orders.CheckoutAsync(userId.Value, request, key, ct);
 
                 return error switch
@@ -58,7 +58,7 @@ public static class OrderEndpoints
                 }
 
                 // all=true is admin-only; a customer asking for it silently gets their own orders.
-                var includeAll = all == true && http.User.IsAdmin();
+                bool includeAll = all == true && http.User.IsAdmin();
                 var result = await orders.ListAsync(
                     userId.Value, includeAll, status, page ?? 1, pageSize ?? Paging.DefaultPageSize, ct);
 

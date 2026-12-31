@@ -68,3 +68,13 @@ dotnet_naming_style.i_prefixed.capitalization = pascal_case
 dotnet_diagnostic.CA2007.severity = none      # ConfigureAwait not needed in ASP.NET Core
 dotnet_diagnostic.CA1848.severity = suggestion # LoggerMessage source generators: nice, not required
 dotnet_diagnostic.IDE0005.severity = warning   # unnecessary using
+
+# EF Core generates these files with its own formatting; they are not hand-edited, so the
+# style gate skips them instead of asking every migration to be reformatted.
+[**/Migrations/*.cs]
+generated_code = true
+
+# Test methods are named as sentences (Thing_Case_Expectation) so a failing test reads as a
+# claim; the Async suffix rule is for production code, not for test names.
+[tests/**/*.cs]
+dotnet_naming_rule.async_suffix.severity = none

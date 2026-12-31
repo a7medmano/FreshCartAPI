@@ -20,7 +20,7 @@ public sealed class ModelConfigurationTests
     {
         using var context = Build("Server=127.0.0.1,1433;Database=Model;User Id=sa;Password=NotUsed1!;TrustServerCertificate=True", postgres: false);
 
-        var filter = IdempotencyIndexFilter(context);
+        string? filter = IdempotencyIndexFilter(context);
 
         Assert.Equal("[IdempotencyKey] IS NOT NULL", filter);
     }
@@ -31,7 +31,7 @@ public sealed class ModelConfigurationTests
     {
         using var context = Build("Host=127.0.0.1;Database=model;Username=u;Password=NotUsed1!", postgres: true);
 
-        var filter = IdempotencyIndexFilter(context);
+        string? filter = IdempotencyIndexFilter(context);
 
         // PostgreSQL folds unquoted identifiers to lower case, so the column must be quoted:
         // a bare `idempotency_key` would fail at migration time (this test caught that bug).

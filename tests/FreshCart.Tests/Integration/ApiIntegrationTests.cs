@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Text.Json;
 using Xunit;
 
@@ -22,14 +21,14 @@ public sealed class ApiIntegrationTests(PostgresFixture fixture) : IClassFixture
         Skip.IfNot(fixture.Available, $"Set {PostgresFixture.ConnectionVariable} to run integration tests.");
 
         var client = fixture.Factory.CreateClient();
-        var email = UniqueEmail("flow");
+        string email = UniqueEmail("flow");
 
         var register = await client.PostAsJsonAsync("/api/v1/auth/register", new { email, password = "Str0ngPass!", fullName = "Flow User" });
         Assert.Equal(HttpStatusCode.Created, register.StatusCode);
 
         var login = await client.PostAsJsonAsync("/api/v1/auth/login", new { email, password = "Str0ngPass!" });
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
-        var token = await ReadTokenAsync(login);
+        string token = await ReadTokenAsync(login);
 
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/auth/me");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -97,7 +96,7 @@ public sealed class ApiIntegrationTests(PostgresFixture fixture) : IClassFixture
         var client = fixture.Factory.CreateClient();
         var (token, _) = await RegisterAsync(client, "idem");
         var product = await FirstProductAsync(client);
-        var key = Guid.NewGuid().ToString();
+        string key = Guid.NewGuid().ToString();
 
         await AddToCartAsync(client, token, product.Id, 1);
         var first = await CheckoutAsync(client, token, key);
@@ -106,8 +105,8 @@ public sealed class ApiIntegrationTests(PostgresFixture fixture) : IClassFixture
         Assert.Equal(HttpStatusCode.Created, first.StatusCode);
         Assert.Equal(HttpStatusCode.OK, second.StatusCode);
 
-        var firstId = (await first.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
-        var secondId = (await second.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
+        string? firstId = (await first.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
+        string? secondId = (await second.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
         Assert.Equal(firstId, secondId);
     }
 
@@ -147,7 +146,7 @@ public sealed class ApiIntegrationTests(PostgresFixture fixture) : IClassFixture
 
         await AddToCartAsync(client, token, product.Id, 1);
         var order = await CheckoutAsync(client, token, Guid.NewGuid().ToString());
-        var orderId = (await order.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
+        string? orderId = (await order.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
 
         var attempt = await SendAsync(client, HttpMethod.Patch, $"/api/v1/orders/{orderId}/status", token, new { status = "Paid" });
 
@@ -166,11 +165,11 @@ public sealed class ApiIntegrationTests(PostgresFixture fixture) : IClassFixture
 
         await AddToCartAsync(client, token, product.Id, 1);
         var order = await CheckoutAsync(client, token, Guid.NewGuid().ToString());
-        var orderId = (await order.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
+        string? orderId = (await order.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
 
         var intent = await SendAsync(client, HttpMethod.Post, $"/api/v1/payments/{orderId}/intent", token, new { });
         Assert.Equal(HttpStatusCode.Created, intent.StatusCode);
-        var paymentId = (await intent.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("paymentId").GetString();
+        string? paymentId = (await intent.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("paymentId").GetString();
 
         var wrongSecret = await SendAsync(client, HttpMethod.Post, $"/api/v1/payments/{paymentId}/confirm", token,
             new { outcome = "succeeded" }, secret: "not-the-secret");
@@ -201,7 +200,7 @@ public sealed class ApiIntegrationTests(PostgresFixture fixture) : IClassFixture
 
         await AddToCartAsync(client, token, product.Id, 1);
         var order = await CheckoutAsync(client, token, Guid.NewGuid().ToString());
-        var orderId = (await order.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
+        string? orderId = (await order.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
 
         var afterCheckout = await client.GetFromJsonAsync<JsonElement>($"/api/v1/products/{product.Id}");
         Assert.Equal(product.Stock - 1, afterCheckout.GetProperty("stockQuantity").GetInt32());
@@ -220,7 +219,7 @@ public sealed class ApiIntegrationTests(PostgresFixture fixture) : IClassFixture
         Skip.IfNot(fixture.Available, $"Set {PostgresFixture.ConnectionVariable} to run integration tests.");
 
         var client = fixture.Factory.CreateClient();
-        var adminToken = await AdminTokenAsync(client);
+        string adminToken = await AdminTokenAsync(client);
         var (customerToken, _) = await RegisterAsync(client, "stock");
         var product = await ProductBySlugAsync(client, "integration-race-product");
 
@@ -243,11 +242,11 @@ public sealed class ApiIntegrationTests(PostgresFixture fixture) : IClassFixture
         Skip.IfNot(fixture.Available, $"Set {PostgresFixture.ConnectionVariable} to run integration tests.");
 
         var client = fixture.Factory.CreateClient();
-        var adminToken = await AdminTokenAsync(client);
+        string adminToken = await AdminTokenAsync(client);
         var (customerToken, _) = await RegisterAsync(client, "adminmatrix");
 
         // ---- categories: create, update, delete
-        var categoryName = "Matrix " + Guid.NewGuid().ToString("N")[..8];
+        string categoryName = "Matrix " + Guid.NewGuid().ToString("N")[..8];
         var createCategory = new { name = categoryName, description = "Created by the admin matrix test." };
 
         await AssertForbiddenAsync(await SendAsync(client, HttpMethod.Post, "/api/v1/categories", customerToken, createCategory));
@@ -297,11 +296,11 @@ public sealed class ApiIntegrationTests(PostgresFixture fixture) : IClassFixture
         await AddToCartAsync(client, customerToken, productId, 1);
         var order = await CheckoutAsync(client, customerToken, Guid.NewGuid().ToString());
         Assert.Equal(HttpStatusCode.Created, order.StatusCode);
-        var orderId = (await order.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
+        string? orderId = (await order.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
 
         var intent = await SendAsync(client, HttpMethod.Post, $"/api/v1/payments/{orderId}/intent", customerToken, new { });
         Assert.Equal(HttpStatusCode.Created, intent.StatusCode);
-        var paymentId = (await intent.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("paymentId").GetString();
+        string? paymentId = (await intent.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("paymentId").GetString();
         var confirm = await SendAsync(client, HttpMethod.Post, $"/api/v1/payments/{paymentId}/confirm", customerToken,
             new { outcome = "succeeded" }, secret: PostgresFixture.SandboxSecret);
         Assert.Equal(HttpStatusCode.OK, confirm.StatusCode);
@@ -345,7 +344,7 @@ public sealed class ApiIntegrationTests(PostgresFixture fixture) : IClassFixture
 
         await AddToCartAsync(client, ownerToken, product.Id, 1);
         var order = await CheckoutAsync(client, ownerToken, Guid.NewGuid().ToString());
-        var orderId = (await order.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
+        string? orderId = (await order.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
 
         // 404, never 403: the API does not tell a stranger that someone else's order exists.
         var read = await SendAsync(client, HttpMethod.Get, $"/api/v1/orders/{orderId}", strangerToken, new { });
@@ -368,19 +367,19 @@ public sealed class ApiIntegrationTests(PostgresFixture fixture) : IClassFixture
         Skip.IfNot(fixture.Available, $"Set {PostgresFixture.ConnectionVariable} to run integration tests.");
 
         var client = fixture.Factory.CreateClient();
-        var email = UniqueEmail("family");
+        string email = UniqueEmail("family");
         var register = await client.PostAsJsonAsync("/api/v1/auth/register", new { email, password = "Str0ngPass!", fullName = "Family User" });
         Assert.Equal(HttpStatusCode.Created, register.StatusCode);
-        var first = (await register.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("refreshToken").GetString();
+        string? first = (await register.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("refreshToken").GetString();
 
         var rotated = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = first });
         Assert.Equal(HttpStatusCode.OK, rotated.StatusCode);
-        var second = (await rotated.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("refreshToken").GetString();
+        string? second = (await rotated.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("refreshToken").GetString();
         Assert.NotEqual(first, second);
 
         var again = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = second });
         Assert.Equal(HttpStatusCode.OK, again.StatusCode);
-        var third = (await again.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("refreshToken").GetString();
+        string? third = (await again.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("refreshToken").GetString();
 
         // The replay: a token that was already rotated away comes back. That is the signature of a
         // stolen token, so the whole chain dies - including the newest token the thief would use.
@@ -394,7 +393,7 @@ public sealed class ApiIntegrationTests(PostgresFixture fixture) : IClassFixture
         // A fresh login starts a new family and works normally, so the user is inconvenienced once.
         var login = await client.PostAsJsonAsync("/api/v1/auth/login", new { email, password = "Str0ngPass!" });
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
-        var fresh = (await login.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("refreshToken").GetString();
+        string? fresh = (await login.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("refreshToken").GetString();
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = fresh })).StatusCode);
     }
 
@@ -405,15 +404,15 @@ public sealed class ApiIntegrationTests(PostgresFixture fixture) : IClassFixture
         Skip.IfNot(fixture.Available, $"Set {PostgresFixture.ConnectionVariable} to run integration tests.");
 
         var client = fixture.Factory.CreateClient();
-        var email = UniqueEmail("logout");
+        string email = UniqueEmail("logout");
         var register = await client.PostAsJsonAsync("/api/v1/auth/register", new { email, password = "Str0ngPass!", fullName = "Logout User" });
         Assert.Equal(HttpStatusCode.Created, register.StatusCode);
-        var current = (await register.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("refreshToken").GetString();
+        string? current = (await register.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("refreshToken").GetString();
 
         // Rotate once, then log out with the newest token: the earlier token in the chain dies too.
         var rotated = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = current });
         Assert.Equal(HttpStatusCode.OK, rotated.StatusCode);
-        var newest = (await rotated.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("refreshToken").GetString();
+        string? newest = (await rotated.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("refreshToken").GetString();
 
         Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync("/api/v1/auth/logout", new { refreshToken = newest })).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = newest })).StatusCode);
@@ -431,19 +430,19 @@ public sealed class ApiIntegrationTests(PostgresFixture fixture) : IClassFixture
         Skip.IfNot(fixture.Available, $"Set {PostgresFixture.ConnectionVariable} to run integration tests.");
 
         var client = fixture.Factory.CreateClient();
-        var email = UniqueEmail("journey");
+        string email = UniqueEmail("journey");
 
         // 1. Register.
         var register = await client.PostAsJsonAsync("/api/v1/auth/register", new { email, password = "Str0ngPass!", fullName = "Journey User" });
         Assert.Equal(HttpStatusCode.Created, register.StatusCode);
-        var token = await ReadTokenAsync(register);
+        string token = await ReadTokenAsync(register);
 
         // 2. Browse the catalogue the way the shop page does.
         var page = await client.GetFromJsonAsync<JsonElement>("/api/v1/products?pageSize=10&sort=price");
         Assert.True(page.GetProperty("totalItems").GetInt32() >= 3);
         var product = page.GetProperty("items")[0];
         var productId = product.GetProperty("id").GetGuid();
-        var stockBefore = product.GetProperty("stockQuantity").GetInt32();
+        int stockBefore = product.GetProperty("stockQuantity").GetInt32();
 
         // 3. Fill the cart and read it back.
         await AddToCartAsync(client, token, productId, 2);
@@ -455,14 +454,14 @@ public sealed class ApiIntegrationTests(PostgresFixture fixture) : IClassFixture
         var order = await CheckoutAsync(client, token, Guid.NewGuid().ToString());
         Assert.Equal(HttpStatusCode.Created, order.StatusCode);
         var placed = await order.Content.ReadFromJsonAsync<JsonElement>();
-        var orderId = placed.GetProperty("id").GetString();
+        string? orderId = placed.GetProperty("id").GetString();
         Assert.Equal("Pending", placed.GetProperty("status").GetString());
         Assert.StartsWith("FC-", placed.GetProperty("orderNumber").GetString());
 
         // 5. Pay in the sandbox.
         var intent = await SendAsync(client, HttpMethod.Post, $"/api/v1/payments/{orderId}/intent", token, new { });
         Assert.Equal(HttpStatusCode.Created, intent.StatusCode);
-        var paymentId = (await intent.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("paymentId").GetString();
+        string? paymentId = (await intent.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("paymentId").GetString();
         var confirm = await SendAsync(client, HttpMethod.Post, $"/api/v1/payments/{paymentId}/confirm", token,
             new { outcome = "succeeded" }, secret: PostgresFixture.SandboxSecret);
         Assert.Equal(HttpStatusCode.OK, confirm.StatusCode);
@@ -491,7 +490,7 @@ public sealed class ApiIntegrationTests(PostgresFixture fixture) : IClassFixture
 
     private async Task<(string Token, string Email)> RegisterAsync(HttpClient client, string tag)
     {
-        var email = UniqueEmail(tag);
+        string email = UniqueEmail(tag);
         var response = await client.PostAsJsonAsync("/api/v1/auth/register", new { email, password = "Str0ngPass!", fullName = $"User {tag}" });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await ReadTokenAsync(response), email);

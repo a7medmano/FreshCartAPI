@@ -17,11 +17,11 @@ public sealed class DesignTimeDbContextFactory : IDesignTimeDbContextFactory<App
 {
     public AppDbContext CreateDbContext(string[] args)
     {
-        var provider = ReadArgument(args, "--provider")
+        string provider = ReadArgument(args, "--provider")
             ?? Environment.GetEnvironmentVariable("DATABASE__PROVIDER")
             ?? DatabaseProviders.SqlServer;
 
-        var connectionString = ReadArgument(args, "--connection")
+        string connectionString = ReadArgument(args, "--connection")
             ?? Environment.GetEnvironmentVariable("CONNECTIONSTRINGS__DEFAULT")
             ?? string.Empty;
 
@@ -33,7 +33,7 @@ public sealed class DesignTimeDbContextFactory : IDesignTimeDbContextFactory<App
 
     private static string? ReadArgument(string[] args, string name)
     {
-        for (var index = 0; index < args.Length - 1; index++)
+        for (int index = 0; index < args.Length - 1; index++)
         {
             if (string.Equals(args[index], name, StringComparison.OrdinalIgnoreCase))
             {

@@ -13,7 +13,7 @@ public sealed class CorrelationIdMiddleware(RequestDelegate next, ILogger<Correl
 
     public async Task InvokeAsync(HttpContext context)
     {
-        var correlationId = context.Request.Headers.TryGetValue(HeaderName, out var supplied)
+        string correlationId = context.Request.Headers.TryGetValue(HeaderName, out var supplied)
             && !string.IsNullOrWhiteSpace(supplied)
                 ? supplied.ToString()
                 : Activity.Current?.TraceId.ToString() ?? context.TraceIdentifier;
@@ -25,7 +25,7 @@ public sealed class CorrelationIdMiddleware(RequestDelegate next, ILogger<Correl
             return Task.CompletedTask;
         });
 
-        var started = Stopwatch.GetTimestamp();
+        long started = Stopwatch.GetTimestamp();
         using (logger.BeginScope(new Dictionary<string, object> { ["CorrelationId"] = correlationId }))
         {
             await next(context);

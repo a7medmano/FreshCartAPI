@@ -56,8 +56,8 @@ public sealed class AuthTests
     {
         var service = NewTokenService();
 
-        var first = service.CreateRefreshToken();
-        var second = service.CreateRefreshToken();
+        string first = service.CreateRefreshToken();
+        string second = service.CreateRefreshToken();
 
         Assert.NotEqual(first, second);
         Assert.Equal(64, first.Length);
@@ -73,7 +73,7 @@ public sealed class AuthTests
     {
         var hasher = new AspNetPasswordHasher();
 
-        var hash = hasher.Hash("Str0ngPass!");
+        string hash = hasher.Hash("Str0ngPass!");
 
         Assert.NotEqual("Str0ngPass!", hash);
         Assert.True(hasher.Verify(hash, "Str0ngPass!"));

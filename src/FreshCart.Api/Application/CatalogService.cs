@@ -39,13 +39,13 @@ public sealed class CatalogService(AppDbContext dbContext)
         CreateCategoryRequest request,
         CancellationToken ct)
     {
-        var name = request.Name.Trim();
+        string name = request.Name.Trim();
         if (await NameTakenAsync(name, null, ct))
         {
             return (null, ProblemCodes.DuplicateName);
         }
 
-        var slug = Slug.From(name);
+        string slug = Slug.From(name);
         if (string.IsNullOrEmpty(slug) || await SlugTakenAsync(slug, null, ct))
         {
             return (null, ProblemCodes.DuplicateSlug);
@@ -69,13 +69,13 @@ public sealed class CatalogService(AppDbContext dbContext)
             return (null, ProblemCodes.NotFound);
         }
 
-        var name = request.Name.Trim();
+        string name = request.Name.Trim();
         if (await NameTakenAsync(name, id, ct))
         {
             return (null, ProblemCodes.DuplicateName);
         }
 
-        var slug = Slug.From(name);
+        string slug = Slug.From(name);
         if (await SlugTakenAsync(slug, id, ct))
         {
             return (null, ProblemCodes.DuplicateSlug);
@@ -84,7 +84,7 @@ public sealed class CatalogService(AppDbContext dbContext)
         entity.Update(name, slug, request.Description);
         await dbContext.SaveChangesAsync(ct);
 
-        var productCount = await dbContext.Products.CountAsync(product => product.CategoryId == id, ct);
+        int productCount = await dbContext.Products.CountAsync(product => product.CategoryId == id, ct);
         return (new CategoryResponse(entity.Id, entity.Name, entity.Slug, entity.Description, productCount), null);
     }
 
@@ -131,7 +131,7 @@ public sealed class CatalogService(AppDbContext dbContext)
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var term = search.Trim().ToLower();
+            string term = search.Trim().ToLower();
             query = query.Where(product =>
                 product.Name.ToLower().Contains(term) || product.Description.ToLower().Contains(term));
         }
@@ -161,7 +161,7 @@ public sealed class CatalogService(AppDbContext dbContext)
             _ => query.OrderBy(product => product.Name),
         };
 
-        var total = await query.CountAsync(ct);
+        int total = await query.CountAsync(ct);
         var entities = await query.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
 
         var items = entities.Select(ToSummary).ToList();
@@ -197,7 +197,7 @@ public sealed class CatalogService(AppDbContext dbContext)
             return (null, ProblemCodes.NotFound);
         }
 
-        var slug = Slug.From(request.Name);
+        string slug = Slug.From(request.Name);
         if (await dbContext.Products.IgnoreQueryFilters().AnyAsync(product => product.Slug == slug, ct))
         {
             return (null, ProblemCodes.DuplicateSlug);
@@ -234,7 +234,7 @@ public sealed class CatalogService(AppDbContext dbContext)
             return (null, ProblemCodes.NotFound);
         }
 
-        var slug = Slug.From(request.Name);
+        string slug = Slug.From(request.Name);
         if (await dbContext.Products.IgnoreQueryFilters()
                 .AnyAsync(product => product.Id != id && product.Slug == slug, ct))
         {
@@ -285,7 +285,7 @@ public sealed class CatalogService(AppDbContext dbContext)
 
     private Task<bool> NameTakenAsync(string name, Guid? exceptId, CancellationToken ct)
     {
-        var lowered = name.ToLower();
+        string lowered = name.ToLower();
         return dbContext.Categories.AnyAsync(
             category => category.Name.ToLower() == lowered && (exceptId == null || category.Id != exceptId), ct);
     }

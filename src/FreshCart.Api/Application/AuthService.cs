@@ -21,7 +21,7 @@ public sealed class AuthService(
 
     public async Task<(AuthResult? Result, string? Error)> RegisterAsync(RegisterRequest request, CancellationToken ct)
     {
-        var email = request.Email.Trim().ToLowerInvariant();
+        string email = request.Email.Trim().ToLowerInvariant();
         if (await dbContext.Users.AnyAsync(user => user.Email == email, ct))
         {
             return (null, ProblemCodes.DuplicateEmail);
@@ -36,7 +36,7 @@ public sealed class AuthService(
 
     public async Task<(AuthResult? Result, string? Error)> LoginAsync(LoginRequest request, CancellationToken ct)
     {
-        var email = request.Email.Trim().ToLowerInvariant();
+        string email = request.Email.Trim().ToLowerInvariant();
         var user = await dbContext.Users.SingleOrDefaultAsync(candidate => candidate.Email == email, ct);
 
         // One message and one code for "no such user" and "wrong password": no account oracle.
@@ -54,7 +54,7 @@ public sealed class AuthService(
     /// </summary>
     public async Task<(AuthResult? Result, string? Error)> RefreshAsync(string refreshToken, CancellationToken ct)
     {
-        var hash = tokenService.HashRefreshToken(refreshToken);
+        string hash = tokenService.HashRefreshToken(refreshToken);
         var stored = await dbContext.RefreshTokens.SingleOrDefaultAsync(token => token.TokenHash == hash, ct);
         var now = timeProvider.GetUtcNow();
 
@@ -78,7 +78,7 @@ public sealed class AuthService(
             return (null, ProblemCodes.InvalidToken);
         }
 
-        var raw = tokenService.CreateRefreshToken();
+        string raw = tokenService.CreateRefreshToken();
         var replacement = RefreshToken.Issue(
             user.Id, tokenService.HashRefreshToken(raw), tokenService.RefreshTokenExpiry(), stored.FamilyId);
         dbContext.RefreshTokens.Add(replacement);
@@ -100,7 +100,7 @@ public sealed class AuthService(
     /// </summary>
     public async Task LogoutAsync(string refreshToken, CancellationToken ct)
     {
-        var hash = tokenService.HashRefreshToken(refreshToken);
+        string hash = tokenService.HashRefreshToken(refreshToken);
         var stored = await dbContext.RefreshTokens.SingleOrDefaultAsync(token => token.TokenHash == hash, ct);
         if (stored is null)
         {
@@ -138,7 +138,7 @@ public sealed class AuthService(
 
     private async Task<AuthResult> IssueTokensAsync(User user, CancellationToken ct)
     {
-        var raw = tokenService.CreateRefreshToken();
+        string raw = tokenService.CreateRefreshToken();
         dbContext.RefreshTokens.Add(RefreshToken.Issue(
             user.Id, tokenService.HashRefreshToken(raw), tokenService.RefreshTokenExpiry(), Guid.CreateVersion7()));
         await dbContext.SaveChangesAsync(ct);

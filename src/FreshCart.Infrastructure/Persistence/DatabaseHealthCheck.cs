@@ -14,7 +14,7 @@ public sealed class DatabaseHealthCheck(AppDbContext dbContext) : IHealthCheck
     {
         try
         {
-            var reachable = await dbContext.Database.CanConnectAsync(cancellationToken);
+            bool reachable = await dbContext.Database.CanConnectAsync(cancellationToken);
             return reachable
                 ? HealthCheckResult.Healthy("Database reachable.")
                 : HealthCheckResult.Unhealthy("Database did not answer.");

@@ -9,7 +9,7 @@ public static class PersistenceServiceCollectionExtensions
 {
     public static IServiceCollection AddPersistence(this IServiceCollection services, IConfiguration configuration)
     {
-        var configuredProvider = configuration["Database:Provider"];
+        string? configuredProvider = configuration["Database:Provider"];
         if (configuredProvider is not null
             && !DatabaseProviders.All.Contains(configuredProvider, StringComparer.OrdinalIgnoreCase))
         {
@@ -29,8 +29,8 @@ public static class PersistenceServiceCollectionExtensions
         services.AddDbContext<AppDbContext>((serviceProvider, options) =>
         {
             var configuration = serviceProvider.GetRequiredService<IConfiguration>();
-            var provider = configuration["Database:Provider"] ?? DatabaseProviders.SqlServer;
-            var connectionString = configuration.GetConnectionString("Default") ?? string.Empty;
+            string provider = configuration["Database:Provider"] ?? DatabaseProviders.SqlServer;
+            string connectionString = configuration.GetConnectionString("Default") ?? string.Empty;
 
             options.UseConfiguredProvider(provider, connectionString);
         });

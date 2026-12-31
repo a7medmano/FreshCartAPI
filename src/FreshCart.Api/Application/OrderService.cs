@@ -112,7 +112,7 @@ public sealed class OrderService(AppDbContext dbContext, CartService cartService
             query = query.Where(order => order.Status == parsed);
         }
 
-        var total = await query.CountAsync(ct);
+        int total = await query.CountAsync(ct);
         var orders = await query
             .OrderByDescending(order => order.CreatedAt)
             .Skip((page - 1) * pageSize)
@@ -216,8 +216,8 @@ public sealed class OrderService(AppDbContext dbContext, CartService cartService
 
     private async Task<string> NextOrderNumberAsync(DateTimeOffset now, CancellationToken ct)
     {
-        var year = now.UtcDateTime.Year;
-        var count = await dbContext.Orders.IgnoreQueryFilters()
+        int year = now.UtcDateTime.Year;
+        int count = await dbContext.Orders.IgnoreQueryFilters()
             .CountAsync(order => order.CreatedAt.Year == year, ct);
 
         // Not a database sequence: a collision is possible under heavy concurrency and is
