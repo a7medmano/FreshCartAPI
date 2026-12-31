@@ -184,9 +184,13 @@ grep -rn 'RequireAuthorization|AllowAnonymous' src/**/Endpoints/*.cs
 | Authorization coverage | Every mutating route carries `RequireAuthorization` at group level; the anonymous surface is the auth endpoints, the public catalogue reads and health. The admin matrix test calls every admin route twice — once with an admin token (must succeed) and once with a customer token (must be `403`). |
 | CORS | Locked to `Cors:AllowedOrigins` from configuration, no wildcard, no `AllowAnyOrigin`. |
 | Token validation | Issuer, audience and signing key are all validated; the signing key has an enforced minimum length and production refuses to start without one. |
-| Sandbox secret | Compared in constant time (`CryptographicOperations.FixedTimeEquals`); when the secret is not configured the endpoints are unavailable rather than open. |
+| Sandbox secret | **Fixed in this pass.** It was compared with `string.Equals(..., Ordinal)`, which short-circuits on the first differing byte and so leaks a prefix guess one request at a time; it now uses `CryptographicOperations.FixedTimeEquals`. When the secret is not configured the endpoints are unavailable rather than open. |
 | Build output | `bin/` and `obj/` are not tracked. |
 | Container | The runtime image runs as a non-root user and declares a `HEALTHCHECK`. This pass fixed the user creation, which had been aborting the image build because the .NET 11 base image already ships that user. |
+
+**Also fixed in this pass.** `AdminAuthorizationTests` — the test that pins the claim contract the
+admin policy depends on — carried no `Category` trait, so the CI filter never ran it. It does now;
+the CI unit run went from 37 to 39 tests.
 
 **Open gap found in this pass.** Authorization is enforced per route group, and there is no
 deny-by-default fallback policy. A route added later without `.RequireAuthorization()` would be
