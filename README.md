@@ -218,7 +218,7 @@ TEST_DATABASE_CONNECTION="Host=localhost;Port=5432;Database=postgres;Username=po
   dotnet test --filter Category=Integration    # builds a throwaway database from the migrations
 ```
 
-Current state: **51 tests** — 37 unit tests that need nothing, and 14 integration tests that
+Current state: **53 tests** — 39 unit tests that need nothing, and 14 integration tests that
 build a throwaway PostgreSQL database from the real migrations and drive the real HTTP pipeline:
 checkout idempotency, the race for the last unit, the sandbox payment lifecycle, stock returning
 on cancel, cross-customer access returning `404`, refresh-token reuse detection (a replayed token

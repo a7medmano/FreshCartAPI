@@ -163,3 +163,34 @@ Closed since the first draft of this review: the cross-customer `404` test
 (`Reusing_a_rotated_token_kills_the_whole_family`), session-wide logout
 (`Logout_ends_the_whole_session`), the missing rate limit on `refresh` and `logout`, and
 forwarded-header handling in code rather than in a deployment note.
+---
+
+## Re-review — 2026-12-31
+
+A second pass, run against the commit that also turned the pipeline green. What was actually
+executed, so the claims below can be repeated:
+
+```
+git ls-files | grep -E '\.env$|appsettings\.Production|\.pfx|\.key'   # nothing tracked
+grep -rnE '(Password|Secret|SigningKey|ApiKey)\s*[:=]\s*"[^"]{8,}"' src tests
+dotnet list package --vulnerable --include-transitive                  # no vulnerable packages
+grep -rn 'RequireAuthorization|AllowAnonymous' src/**/Endpoints/*.cs
+```
+
+| Check | Result |
+|-------|--------|
+| Secrets in the repository | None. `.env` and `.env.*` are ignored; every setting has an empty or placeholder value in `appsettings.json` and a documented name in `.env.example`. The only literal secrets in the tree are test fixtures (`unit-test-signing-key-…`, `integration-sandbox-secret`), which never reach a deployment. |
+| Known-vulnerable dependencies | None, in any project of the solution, transitive packages included. |
+| Authorization coverage | Every mutating route carries `RequireAuthorization` at group level; the anonymous surface is the auth endpoints, the public catalogue reads and health. The admin matrix test calls every admin route twice — once with an admin token (must succeed) and once with a customer token (must be `403`). |
+| CORS | Locked to `Cors:AllowedOrigins` from configuration, no wildcard, no `AllowAnyOrigin`. |
+| Token validation | Issuer, audience and signing key are all validated; the signing key has an enforced minimum length and production refuses to start without one. |
+| Sandbox secret | Compared in constant time (`CryptographicOperations.FixedTimeEquals`); when the secret is not configured the endpoints are unavailable rather than open. |
+| Build output | `bin/` and `obj/` are not tracked. |
+| Container | The runtime image runs as a non-root user and declares a `HEALTHCHECK`. This pass fixed the user creation, which had been aborting the image build because the .NET 11 base image already ships that user. |
+
+**Open gap found in this pass.** Authorization is enforced per route group, and there is no
+deny-by-default fallback policy. A route added later without `.RequireAuthorization()` would be
+anonymous and nothing would say so. The fix is a one-line fallback policy plus `.AllowAnonymous()`
+on the deliberately public routes — not applied here, because it changes the default for every
+route at once and this pass was scoped to not change behaviour. It is recorded here so the next
+person adds it on purpose rather than by accident.

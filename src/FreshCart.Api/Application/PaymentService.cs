@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using FreshCart.Api.Common;
 using FreshCart.Api.Contracts;
 using FreshCart.Domain;
@@ -59,7 +61,7 @@ public sealed class PaymentService(
         Guid userId, Guid paymentId, string outcome, string? sandboxSecret, CancellationToken ct)
     {
         string? expected = configuration["Payment:SandboxSecret"];
-        if (string.IsNullOrWhiteSpace(expected) || !string.Equals(expected, sandboxSecret, StringComparison.Ordinal))
+        if (string.IsNullOrWhiteSpace(expected) || !SecretMatches(expected, sandboxSecret))
         {
             return (null, ProblemCodes.InvalidSandboxSecret);
         }
@@ -116,6 +118,23 @@ public sealed class PaymentService(
             .FirstOrDefaultAsync(ct);
 
         return payment is null ? null : ToResponse(payment);
+    }
+
+    /// <summary>
+    /// Compares the sandbox secret without short-circuiting on the first differing byte: a plain
+    /// string comparison leaks how much of a guessed secret was right, one request at a time.
+    /// </summary>
+    private static bool SecretMatches(string expected, string? provided)
+    {
+        if (provided is null)
+        {
+            return false;
+        }
+
+        byte[] expectedBytes = Encoding.UTF8.GetBytes(expected);
+        byte[] providedBytes = Encoding.UTF8.GetBytes(provided);
+        return expectedBytes.Length == providedBytes.Length
+            && CryptographicOperations.FixedTimeEquals(expectedBytes, providedBytes);
     }
 
     private static PaymentResponse ToResponse(Payment payment) => new(

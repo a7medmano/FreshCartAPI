@@ -43,6 +43,7 @@ public sealed class AdminAuthorizationTests
             .Get(JwtBearerDefaults.AuthenticationScheme);
 
     [Fact]
+    [Trait("Category", "Unit")]
     public void The_bearer_handler_keeps_the_short_claim_names_the_tokens_are_written_with()
     {
         var bearer = BearerOptions(BuildProvider());
@@ -53,6 +54,7 @@ public sealed class AdminAuthorizationTests
     }
 
     [Fact]
+    [Trait("Category", "Unit")]
     public void An_admin_token_passes_the_role_check_and_a_customer_token_does_not()
     {
         var provider = BuildProvider();

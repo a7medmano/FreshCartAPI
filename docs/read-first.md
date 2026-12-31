@@ -65,8 +65,8 @@ The CI workflow that backs the "green on every push" claim runs on every push to
 
 ```
 dotnet build FreshCart.sln -c Release                                  →  Build succeeded. 0 Warning(s), 0 Error(s)
-dotnet test  FreshCart.sln -c Release                                  →  Passed: 37, Skipped: 14
-TEST_DATABASE_CONNECTION=... dotnet test FreshCart.sln -c Release      →  Passed: 51, Failed: 0, Skipped: 0
+dotnet test  FreshCart.sln -c Release                                  →  Passed: 39, Skipped: 14
+TEST_DATABASE_CONNECTION=... dotnet test FreshCart.sln -c Release      →  Passed: 53, Failed: 0, Skipped: 0
 dotnet format FreshCart.sln --verify-no-changes                        →  no changes (the CI gate)
 ```
 
