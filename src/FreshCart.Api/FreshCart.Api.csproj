@@ -6,7 +6,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
-    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- SQL Server's client (Microsoft.Data.SqlClient) does not support invariant globalization
+         mode: the process dies with "Globalization Invariant Mode is not supported" the moment it
+         opens a connection. SQL Server is this API's development provider, so invariant mode is off. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
     <UserSecretsId>freshcart-api-dev</UserSecretsId>
     <RootNamespace>FreshCart.Api</RootNamespace>
   </PropertyGroup>
